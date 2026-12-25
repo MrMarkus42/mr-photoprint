@@ -18,11 +18,11 @@ path = "src/main.rs"
 dirs = "7.0.0"
 # Only what a Windows desktop app needs: no Linux (wayland/x11) or web parts, and wgpu with just
 # the DirectX 12 backend (below) instead of Vulkan, OpenGL and Metal as well. Keeps the .exe small.
-eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wgpu_no_default_features"] }
-egui = "0.37"
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wgpu_no_default_features"] }
+egui = "0.38"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "bmp", "webp", "gif", "ico", "tga", "pnm", "qoi"] }
 # Colour management; already part of the program through `image`.
-moxcms = "0.8"
+moxcms = "0.9"
 minisign-verify = "0.3.0"
 raw-window-handle = "0.6.2"
 rfd = "0.18.0"
@@ -30,7 +30,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 
 [target."cfg(target_os = \"macos\")".dependencies]
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal"] }
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal"] }
 
 [target."cfg(all(not(windows), not(target_os = \"macos\")))".dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "vulkan", "gles"] }
@@ -39,7 +39,7 @@ wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "v
 # DirectX 12 runs on every Windows 10/11 PC; without a suitable graphics card Windows' own WARP
 # software renderer takes over.
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "dx12"] }
-windows ={ version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Globalization", "Win32_Networking_WinHttp", "Win32_UI_Shell", "Win32_System_Registry"] }
+windows ={ version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Globalization", "Win32_Networking_WinHttp", "Win32_UI_Shell", "Win32_System_Registry"] }
 
 [profile.release]
 # Arithmetic overflow is caught even in the optimised build (defence in depth for hostile files).

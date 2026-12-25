@@ -1949,6 +1949,7 @@ dependencies = [
  "egui_extras",
  "image",
  "minisign-verify",
+ "moxcms",
  "raw-window-handle",
  "rfd",
  "serde",

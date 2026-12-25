@@ -227,11 +227,18 @@ fn create_new_jpeg(dir: &std::path::Path, base: &str) -> std::io::Result<(std::f
 }
 
 /// Write a sheet as a JPEG file; a half-written file is removed again.
-fn save_jpeg(dir: &std::path::Path, base: &str, img: &image::RgbImage) -> Result<(), String> {
+fn save_jpeg(dir: &std::path::Path, base: &str, img: &image::RgbImage, dpi: f32) -> Result<(), String> {
     use std::io::Write;
     let (file, path) = create_new_jpeg(dir, base).map_err(|e| e.to_string())?;
     let mut out = std::io::BufWriter::new(file);
-    let mut r = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95).encode_image(img).map_err(|e| e.to_string());
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95);
+    // With its resolution and colour space in the file, a photo service prints it in the right size
+    // and colours.
+    enc.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(dpi.round().clamp(1.0, 65535.0) as u16));
+    if let Some(p) = crate::colour::srgb_profile() {
+        let _ = image::ImageEncoder::set_icc_profile(&mut enc, p);
+    }
+    let mut r = enc.encode_image(img).map_err(|e| e.to_string());
     if r.is_ok() {
         r = out.flush().map_err(|e| e.to_string());
     }
@@ -255,7 +262,7 @@ fn run_export(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result
         let first = &job.items[sheet.cells[0].item];
         let stem = first.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let base = format!("{}_{:04}_{stem}", t("Blatt", "Sheet"), i + 1);
-        let res = crate::render::render_sheet(sheet, &job.items, &job.job, dpi, &mut cache).and_then(|img| save_jpeg(&dir, &base, &img));
+        let res = crate::render::render_sheet(sheet, &job.items, &job.job, dpi, &mut cache).and_then(|img| save_jpeg(&dir, &base, &img, dpi));
         for it in finished_items(&job.sheets, i) {
             send(JobEvent::ItemDone {
                 item: it,

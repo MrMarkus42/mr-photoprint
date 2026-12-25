@@ -2,6 +2,7 @@
 //! Mr. PhotoPrint – many photos onto photo paper, each fitted to the paper size.
 
 mod app;
+mod colour;
 mod i18n;
 mod icons;
 mod layout;

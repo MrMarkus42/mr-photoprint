@@ -184,6 +184,26 @@ mod wic {
         }
     }
 
+    /// The colour profile stored in the file (iPhone photos: Display P3).
+    unsafe fn profile(factory: &IWICImagingFactory, fr: &IWICBitmapFrameDecode) -> Option<Vec<u8>> {
+        unsafe {
+            let ctx = factory.CreateColorContext().ok()?;
+            let mut n = 0u32;
+            fr.GetColorContexts(&mut [Some(ctx.clone())], &mut n).ok()?;
+            if n == 0 || ctx.GetType().ok()? != WICColorContextProfile {
+                return None;
+            }
+            let mut len = 0u32;
+            let _ = ctx.GetProfileBytes(&mut [], &mut len);
+            if len == 0 || len as usize > crate::colour::MAX_PROFILE {
+                return None;
+            }
+            let mut buf = vec![0u8; len as usize];
+            ctx.GetProfileBytes(&mut buf, &mut len).ok()?;
+            Some(buf)
+        }
+    }
+
     pub fn load(path: &Path, c: Codec) -> Result<DynamicImage, String> {
         let (factory, fr) = frame(path, c)?;
         unsafe {
@@ -197,6 +217,7 @@ mod wic {
             let mut buf = vec![0u8; stride as usize * h as usize];
             conv.CopyPixels(std::ptr::null(), stride, &mut buf).map_err(|e| format!("{} {}", t("Bild konnte nicht gelesen werden:", "Picture could not be read:"), e.message()))?;
             let mut img = image::RgbaImage::from_raw(w, h, buf).map(DynamicImage::ImageRgba8).ok_or(t("Bild konnte nicht gelesen werden.", "Picture could not be read."))?;
+            img = crate::colour::to_srgb(img, profile(&factory, &fr));
             if let Some(o) = image::metadata::Orientation::from_exif(orientation(&fr) as u8) {
                 img.apply_orientation(o);
             }
@@ -228,7 +249,9 @@ pub fn load_oriented(path: &Path) -> Result<DynamicImage, String> {
         let (w, h) = dec.dimensions();
         check_size(w, h)?;
         let orient = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+        let profile = dec.icc_profile().ok().flatten();
         let mut img = DynamicImage::from_decoder(dec).map_err(|e| e.to_string())?;
+        img = crate::colour::to_srgb(img, profile);
         img.apply_orientation(orient);
         Ok(img)
     })

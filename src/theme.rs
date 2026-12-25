@@ -84,6 +84,16 @@ pub fn install_fonts(ctx: &Context) {
             bold_family.push("segoe_bold".to_string());
         }
     }
+    #[cfg(target_os = "macos")]
+    if let Ok(bytes) = std::fs::read("/System/Library/Fonts/HelveticaNeue.ttc") {
+        // One file with all weights: 0 = regular, 1 = bold.
+        let mut strong = egui::FontData::from_owned(bytes.clone());
+        strong.index = 1;
+        fonts.font_data.insert("helvetica".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        fonts.font_data.insert("helvetica_bold".into(), Arc::new(strong));
+        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "helvetica".into());
+        bold_family.push("helvetica_bold".to_string());
+    }
     let mut rest = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     bold_family.append(&mut rest);
     fonts.families.insert(FontFamily::Name("bold".into()), bold_family);

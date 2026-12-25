@@ -30,7 +30,8 @@ const MAX_LIST: usize = 2 * 1024 * 1024;
 const MAX_INSTALLER: usize = 150 * 1024 * 1024;
 const MAX_SIG: usize = 4096;
 
-pub const SETUP_KIND: &str = "mr-photoprint-setup";
+/// What the signature must call the file: the Windows installer, or the zipped Mac program.
+pub const SETUP_KIND: &str = if cfg!(target_os = "macos") { "mr-photoprint-macos" } else { "mr-photoprint-setup" };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum CheckFreq {
@@ -186,7 +187,7 @@ pub struct Release {
 }
 
 pub fn installer_name(v: Version) -> String {
-    format!("MrPhotoPrint-Setup-{v}.exe")
+    if cfg!(target_os = "macos") { format!("MrPhotoPrint-{v}-macos-arm64.zip") } else { format!("MrPhotoPrint-Setup-{v}.exe") }
 }
 
 /// Only files of this project's own releases are fetched.
@@ -381,7 +382,10 @@ fn cleanup_old_downloads() {
     let cur = Version::current();
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let v = name.strip_prefix("MrPhotoPrint-Setup-").and_then(|s| s.strip_suffix(".exe")).and_then(Version::parse);
+        let v = name
+            .strip_prefix("MrPhotoPrint-")
+            .map(|s| s.trim_start_matches("Setup-").trim_end_matches(".exe").trim_end_matches("-macos-arm64.zip"))
+            .and_then(Version::parse);
         if v.map(|v| v <= cur).unwrap_or(true) {
             let _ = std::fs::remove_file(e.path());
         }
@@ -408,6 +412,13 @@ pub enum Install {
     AllUsers,
 }
 
+/// macOS: replaced in place when the program lies in a folder the person may write to.
+#[cfg(target_os = "macos")]
+pub fn install_kind() -> Install {
+    if sys::bundle().is_some_and(|b| sys::replaceable(&b)) { Install::CurrentUser } else { Install::Portable }
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn install_kind() -> Install {
     let Ok(exe) = std::env::current_exe() else { return Install::Portable };
     let Some(dir) = exe.parent() else { return Install::Portable };
@@ -525,7 +536,86 @@ mod sys {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod sys {
+    use super::*;
+    use std::process::Command;
+
+    /// The .app this program runs from. None for a bare program, or while macOS runs a freshly
+    /// downloaded copy from a hidden read-only place ("App Translocation").
+    pub fn bundle() -> Option<PathBuf> {
+        let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+        bundle_of(&exe)
+    }
+
+    pub(super) fn bundle_of(exe: &Path) -> Option<PathBuf> {
+        let app = exe.ancestors().nth(3)?;
+        let is_app = app.extension().is_some_and(|e| e == "app") && exe.starts_with(app.join("Contents").join("MacOS"));
+        (is_app && !exe.to_string_lossy().contains("/AppTranslocation/")).then(|| app.to_path_buf())
+    }
+
+    /// Can the program be replaced without an administrator? (Usual for /Applications.)
+    pub fn replaceable(app: &Path) -> bool {
+        let Some(dir) = app.parent() else { return false };
+        let probe = dir.join(format!(".mrphotoprint-{}", std::process::id()));
+        let ok = std::fs::create_dir(&probe).is_ok();
+        let _ = std::fs::remove_dir(&probe);
+        ok
+    }
+
+    /// Unpack the checked ZIP next to the program, swap the two and start the new one. If
+    /// anything goes wrong, the old program is put back.
+    pub fn install(file: &Path, signature: &str, version: Version, _kind: Install, relaunch: bool) -> Result<(), String> {
+        if !crate::outside::allowed() {
+            return Err(crate::outside::OFF.into());
+        }
+        let app = bundle().ok_or(t("Das Programm liegt nicht im Ordner „Programme“.", "The program is not in the Applications folder."))?;
+        let data = std::fs::read(file).map_err(|e| e.to_string())?;
+        verify(&data, signature, SETUP_KIND, version)?;
+        replace(&app, &data)?;
+        if relaunch {
+            Command::new("/usr/bin/open").arg("-n").arg(&app).spawn().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn replace(app: &Path, zip: &[u8]) -> Result<(), String> {
+        use std::os::unix::fs::DirBuilderExt;
+        let dir = app.parent().ok_or("no folder")?;
+        let name = app.file_name().ok_or("no name")?;
+        let work = dir.join(".mrphotoprint-update");
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::DirBuilder::new().mode(0o700).create(&work).map_err(|e| e.to_string())?;
+        let result = (|| {
+            // The bytes that were just checked are written and unpacked, not the downloaded file.
+            let archive = work.join("update.zip");
+            std::fs::write(&archive, zip).map_err(|e| e.to_string())?;
+            let new_dir = work.join("new");
+            let out = Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(&archive).arg(&new_dir).output().map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(t("Das Update konnte nicht entpackt werden.", "The update could not be unpacked.").to_string());
+            }
+            let new = new_dir.join("Mr. PhotoPrint.app");
+            let exe = new.join("Contents").join("MacOS").join("MrPhotoPrint");
+            if !std::fs::symlink_metadata(&exe).is_ok_and(|m| m.is_file()) {
+                return Err(t("Im Update fehlt das Programm.", "The update does not contain the program.").to_string());
+            }
+            let old = work.join(name);
+            std::fs::rename(app, &old).map_err(|e| e.to_string())?;
+            std::fs::rename(&new, app).map_err(|e| {
+                let _ = std::fs::rename(&old, app);
+                e.to_string()
+            })
+        })();
+        // Never while the old program might still be in there because putting it back failed.
+        if app.exists() {
+            let _ = std::fs::remove_dir_all(&work);
+        }
+        result
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod sys {
     use super::*;
     pub fn install(_file: &Path, _signature: &str, _version: Version, _kind: Install, _relaunch: bool) -> Result<(), String> {
@@ -644,7 +734,59 @@ pub mod http {
         }
     }
 
-    #[cfg(not(windows))]
+    /// macOS: its own `curl` does the transfer (HTTPS only, also after a redirect).
+    #[cfg(target_os = "macos")]
+    pub fn get(url: &str, max: usize, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+        let host = url.strip_prefix("https://").ok_or("https only")?.split('/').next().unwrap_or_default();
+        if host.is_empty() || host.contains(['@', ':', '\\']) {
+            return Err("bad host".into());
+        }
+        if !crate::outside::network_allowed() {
+            return Err(crate::outside::OFF.into());
+        }
+        let fail = |what: &str| ts(format!("Verbindung fehlgeschlagen ({what})."), format!("Connection failed ({what})."));
+        // -q first: a .curlrc of the person must not change any of this.
+        let mut child = Command::new("/usr/bin/curl")
+            .args(["-q", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--location", "--max-redirs", "5"])
+            .args(["--fail", "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "900"])
+            .args(["--max-filesize", &max.to_string(), "--user-agent", concat!("Mr-PhotoPrint/", env!("CARGO_PKG_VERSION"))])
+            .args(["--header", "Accept: application/vnd.github+json, application/octet-stream", "--", url])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| fail(&e.to_string()))?;
+        let mut out = Vec::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        if let Some(mut pipe) = child.stdout.take() {
+            loop {
+                let n = pipe.read(&mut buf).map_err(|e| fail(&e.to_string()))?;
+                if n == 0 {
+                    break;
+                }
+                if out.len() + n > max {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(t("Die Datei ist größer als erlaubt.", "The file is larger than allowed.").into());
+                }
+                out.extend_from_slice(&buf[..n]);
+                progress(out.len() as u64, 0);
+            }
+        }
+        let done = child.wait_with_output().map_err(|e| fail(&e.to_string()))?;
+        if !done.status.success() {
+            let why = String::from_utf8_lossy(&done.stderr).trim().to_string();
+            if why.contains("404") {
+                return Err(t("Auf GitHub wurde (noch) keine Version gefunden.", "No release found on GitHub (yet).").into());
+            }
+            return Err(fail(&why));
+        }
+        Ok(out)
+    }
+
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     pub fn get(_url: &str, _max: usize, _progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<u8>, String> {
         Err(t("Updates gibt es nur unter Windows.", "Updates are only available on Windows.").into())
     }

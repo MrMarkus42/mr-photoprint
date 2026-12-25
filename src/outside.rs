@@ -6,6 +6,11 @@ pub fn allowed() -> bool {
     !cfg!(test)
 }
 
+/// Printing itself. In a test build only into a simulated printer that is set up for it on purpose.
+pub fn print_allowed() -> bool {
+    !cfg!(test) || std::env::var_os("MRPP_FAKE_PRINTER").is_some()
+}
+
 /// The network: in a test build only for the live tests that are started by hand with
 /// `MRPP_LIVE_TESTS=1` (they are `#[ignore]`d as well).
 pub fn network_allowed() -> bool {

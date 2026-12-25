@@ -65,6 +65,11 @@ pub fn system_lang() -> Lang {
     }
     #[cfg(not(windows))]
     {
+        // Programs started from the Dock have no LANG, so macOS is asked itself.
+        #[cfg(target_os = "macos")]
+        if let Some(l) = crate::mac::language() {
+            return if l.to_lowercase().starts_with("de") { Lang::De } else { Lang::En };
+        }
         let l = std::env::var("LANG").unwrap_or_default().to_lowercase();
         if l.starts_with("de") { Lang::De } else { Lang::En }
     }

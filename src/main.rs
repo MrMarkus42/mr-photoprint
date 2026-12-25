@@ -8,8 +8,12 @@ mod icons;
 mod layout;
 mod log;
 mod logo;
+#[cfg(target_os = "macos")]
+mod mac;
 mod model;
 mod outside;
+#[cfg(target_os = "macos")]
+mod pdf;
 mod printer;
 mod render;
 mod settings_ui;
@@ -48,6 +52,16 @@ fn main() -> eframe::Result<()> {
                 _ => 0,
             };
             app::DEMO_TAB.store(tab, std::sync::atomic::Ordering::Relaxed);
+        } else if a == "--write-logo" {
+            // --write-logo 1024 logo.png: used to build the icon of the Mac program.
+            let n = args.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(256).clamp(16, 1024);
+            if let (Some(p), Some(img)) = (args.next(), image::RgbaImage::from_raw(n, n, logo::logo_rgba(n))) {
+                if let Err(e) = img.save(p) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            return Ok(());
         } else if a == "--theme" {
             app::DEMO_LIGHT.store(args.next().as_deref() == Some("light"), std::sync::atomic::Ordering::Relaxed);
         } else if a == "--grid" {

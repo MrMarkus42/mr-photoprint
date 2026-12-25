@@ -65,7 +65,7 @@ fn open_checked(path: &Path) -> Result<ImageReader<std::io::BufReader<std::fs::F
     Ok(reader)
 }
 
-fn check_size(w: u32, h: u32) -> Result<(), String> {
+pub(crate) fn check_size(w: u32, h: u32) -> Result<(), String> {
     if w == 0 || h == 0 {
         return Err(t("Bild hat keine Größe.", "The picture has no size.").into());
     }
@@ -120,7 +120,10 @@ pub fn is_heif(path: &Path) -> bool {
     codec_of(path) == Codec::Heif
 }
 
-fn missing_codec(c: Codec) -> &'static str {
+pub(crate) fn missing_codec(c: Codec) -> &'static str {
+    if !cfg!(windows) && c != Codec::Builtin {
+        return t("Dieses Foto kann auf diesem Gerät nicht geöffnet werden (beschädigt oder unbekannte Variante).", "This photo cannot be opened on this device (damaged or an unknown variant).");
+    }
     match c {
         Codec::Heif => t("HEIC-Fotos brauchen unter Windows die kostenlosen „HEIF-Bilderweiterungen“ und „HEVC-Videoerweiterungen“ aus dem Microsoft Store.", "HEIC photos need the free 'HEIF Image Extensions' and 'HEVC Video Extensions' from the Microsoft Store."),
         Codec::Avif => t("AVIF-Bilder brauchen unter Windows die kostenlose „AV1 Video Extension“ aus dem Microsoft Store.", "AVIF pictures need the free 'AV1 Video Extension' from the Microsoft Store."),
@@ -226,7 +229,9 @@ mod wic {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::mac as wic;
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod wic {
     use super::*;
     pub fn info(_: &Path, c: Codec) -> Result<((u32, u32), Option<f32>), String> {

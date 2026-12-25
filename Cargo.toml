@@ -1,12 +1,12 @@
 [package]
 name = "mr_photoprint"
-version = "1.0.2"
+version = "1.1.0"
 edition = "2024"
-description = "Print many photos at once, each fitted perfectly to the paper (Windows)."
+description = "Print many photos at once, each fitted perfectly to the paper (Windows, macOS)."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/MrMarkus42/mr-photoprint"
 readme = "README.md"
-keywords = ["photo", "print", "printing", "windows", "egui"]
+keywords = ["photo", "print", "printing", "windows", "macos"]
 categories = ["multimedia::images", "gui"]
 publish = false
 
@@ -30,8 +30,11 @@ rfd = "0.18.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 
-[target."cfg(not(windows))".dependencies]
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "gles"] }
+[target."cfg(target_os = \"macos\")".dependencies]
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal"] }
+
+[target."cfg(all(not(windows), not(target_os = \"macos\")))".dependencies]
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "vulkan", "gles"] }
 
 [target."cfg(windows)".dependencies]
 # DirectX 12 runs on every Windows 10/11 PC; without a suitable graphics card Windows' own WARP

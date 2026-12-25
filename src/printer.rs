@@ -200,7 +200,7 @@ fn cached<'a>(cache: &'a mut PhotoCache, item: &Item) -> Result<&'a image::Dynam
 }
 
 /// The first cell of a sheet whose photo can be read, and the errors of those before it.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(all(not(windows), not(target_os = "macos")), allow(dead_code))]
 fn first_readable(sheet: &Sheet, items: &[Item], cache: &mut PhotoCache) -> (Option<usize>, Vec<(usize, String)>) {
     let mut errors = Vec::new();
     let first = sheet.cells.iter().position(|cell| match cached(cache, &items[cell.item]) {
@@ -275,7 +275,11 @@ fn run_export(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result
     Ok(total)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "printer_mac.rs"]
+mod sys;
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod sys {
     use super::*;
     pub fn list_printers() -> (Vec<String>, Option<String>) {

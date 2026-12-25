@@ -233,10 +233,10 @@ impl FotoApp {
             ui.vertical(|ui| {
                 for (k, what) in [
                     ("F1", t("Diese Hilfe", "This help")),
-                    (t("Strg + A", "Ctrl + A"), t("Alle Fotos auswählen", "Select all photos")),
+                    (if cfg!(target_os = "macos") { "Cmd + A" } else { t("Strg + A", "Ctrl + A") }, t("Alle Fotos auswählen", "Select all photos")),
                     (t("Entf", "Del"), t("Ausgewählte Fotos aus der Liste entfernen", "Remove the selected photos from the list")),
                     ("Esc", t("Auswahl aufheben", "Clear the selection")),
-                    (t("Strg / Umschalt + Klick", "Ctrl / Shift + click"), t("Mehrere Fotos auswählen", "Select several photos")),
+                    (if cfg!(target_os = "macos") { t("Cmd / Umschalt + Klick", "Cmd / Shift + click") } else { t("Strg / Umschalt + Klick", "Ctrl / Shift + click") }, t("Mehrere Fotos auswählen", "Select several photos")),
                     (t("Doppelklick auf ein Foto", "Double-click a photo"), t("Eigene Einstellungen für dieses Foto", "Own settings for this photo")),
                     (t("Rechtsklick auf ein Foto", "Right-click a photo"), t("Drehen, verschieben, Ordner öffnen …", "Turn, move, open folder …")),
                     (t("Klick auf den Kreis", "Click the circle"), t("Foto zum Drucken an- oder abwählen", "Include or exclude a photo")),
@@ -249,10 +249,14 @@ impl FotoApp {
             });
         });
         section(ui, t("Dateiformate", "File formats"), |ui| {
-            ui.label(RichText::new(t(
+            let mac = t(
+                "JPEG, PNG, TIFF, WebP, BMP, GIF, ICO, TGA, PNM und QOI öffnet Mr. PhotoPrint selbst, HEIC/HEIF (iPhone), AVIF, JPEG XL und Kamera-RAW mit den eingebauten Funktionen von macOS.",
+                "Mr. PhotoPrint opens JPEG, PNG, TIFF, WebP, BMP, GIF, ICO, TGA, PNM and QOI itself, HEIC/HEIF (iPhone), AVIF, JPEG XL and camera RAW with the built-in functions of macOS.",
+            );
+            ui.label(RichText::new(if cfg!(target_os = "macos") { mac } else { t(
                 "JPEG, PNG, TIFF, WebP, BMP, GIF, ICO, TGA, PNM und QOI öffnet Mr. PhotoPrint selbst. HEIC/HEIF (iPhone), AVIF, JPEG XL und Kamera-RAW werden mit den Erweiterungen von Windows geöffnet – falls nötig, die kostenlosen „HEIF-Bilderweiterungen“, „HEVC-Videoerweiterungen“, „AV1 Video Extension“ bzw. „Raw Image Extension“ aus dem Microsoft Store installieren.",
                 "Mr. PhotoPrint opens JPEG, PNG, TIFF, WebP, BMP, GIF, ICO, TGA, PNM and QOI itself. HEIC/HEIF (iPhone), AVIF, JPEG XL and camera RAW are opened with Windows' own extensions – if needed, install the free \"HEIF Image Extensions\", \"HEVC Video Extensions\", \"AV1 Video Extension\" or \"Raw Image Extension\" from the Microsoft Store.",
-            )).color(c.dim));
+            ) }).color(c.dim));
         });
         section(ui, t("Sicherheit und Datenschutz", "Security and privacy"), |ui| {
             ui.label(RichText::new(t(
@@ -280,12 +284,12 @@ impl FotoApp {
         let c = p();
         section(ui, "Sprache · Language", |ui| {
             let mut lang = self.lang;
-            if widgets::segmented(ui, &mut lang, &[(None, "Windows"), (Some(Lang::De), Lang::De.name()), (Some(Lang::En), Lang::En.name())], 34.0) {
+            if widgets::segmented(ui, &mut lang, &[(None, if cfg!(target_os = "macos") { "macOS" } else { "Windows" }), (Some(Lang::De), Lang::De.name()), (Some(Lang::En), Lang::En.name())], 34.0) {
                 self.lang = lang;
                 crate::i18n::set(crate::i18n::resolve(lang));
                 self.save_settings();
             }
-            ui.label(RichText::new(t("„Windows“ folgt der Sprache von Windows.", "\"Windows\" follows the language of Windows.")).size(12.5).color(c.dim));
+            ui.label(RichText::new(t("Der erste Knopf folgt der Sprache des Systems.", "The first button follows the language of the system.")).size(12.5).color(c.dim));
         });
         section(ui, t("Darstellung", "Appearance"), |ui| {
             let mut dark = self.dark;

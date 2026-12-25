@@ -52,11 +52,18 @@ impl Key {
 
 const V: Version = Version(1, 2, 0);
 
+/// What this system's update file is called, in the release and in its signature.
+static INST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| installer_name(V));
+static SIG: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("{}.minisig", *INST));
+fn kind(v: &str) -> String {
+    format!("{SETUP_KIND} {v}")
+}
+
 #[test]
 fn good_signature_is_accepted() {
     let k = Key::new(7);
     let data = b"MZ pretend installer";
-    let sig = k.sign(data, "mr-photoprint-setup 1.2.0");
+    let sig = k.sign(data, &kind("1.2.0"));
     assert_eq!(verify_with(&k.public(), data, &sig, SETUP_KIND, V), Ok(()));
     // Windows line endings in the .minisig don't matter.
     assert_eq!(verify_with(&k.public(), data, &sig.replace('\n', "\r\n"), SETUP_KIND, V), Ok(()));
@@ -65,7 +72,7 @@ fn good_signature_is_accepted() {
 #[test]
 fn changed_file_is_refused() {
     let k = Key::new(7);
-    let sig = k.sign(b"MZ pretend installer", "mr-photoprint-setup 1.2.0");
+    let sig = k.sign(b"MZ pretend installer", &kind("1.2.0"));
     assert!(verify_with(&k.public(), b"MZ pretend installer!", &sig, SETUP_KIND, V).is_err());
     assert!(verify_with(&k.public(), b"", &sig, SETUP_KIND, V).is_err());
 }
@@ -75,11 +82,11 @@ fn signature_from_another_key_is_refused() {
     let mine = Key::new(7);
     let attacker = Key::new(9);
     let data = b"MZ evil installer";
-    let sig = attacker.sign(data, "mr-photoprint-setup 1.2.0");
+    let sig = attacker.sign(data, &kind("1.2.0"));
     assert!(verify_with(&mine.public(), data, &sig, SETUP_KIND, V).is_err());
     // Same key id, different key: still refused.
     let forged = Key { sk: SigningKey::from_bytes(&[9; 32]), id: mine.id };
-    let sig = forged.sign(data, "mr-photoprint-setup 1.2.0");
+    let sig = forged.sign(data, &kind("1.2.0"));
     assert!(verify_with(&mine.public(), data, &sig, SETUP_KIND, V).is_err());
 }
 
@@ -88,13 +95,13 @@ fn old_or_other_signed_file_cannot_pose_as_the_update() {
     let k = Key::new(7);
     let data = b"MZ genuine but old installer";
     // A genuinely signed 1.1.0 installer offered as 1.2.0:
-    let sig = k.sign(data, "mr-photoprint-setup 1.1.0");
+    let sig = k.sign(data, &kind("1.1.0"));
     assert!(verify_with(&k.public(), data, &sig, SETUP_KIND, V).is_err());
     // A different kind of file:
     let sig = k.sign(data, "mr-photoprint-portable 1.2.0");
     assert!(verify_with(&k.public(), data, &sig, SETUP_KIND, V).is_err());
     // Trusted comment changed after signing:
-    let sig = k.sign(data, "mr-photoprint-setup 1.1.0").replace("trusted comment: mr-photoprint-setup 1.1.0", "trusted comment: mr-photoprint-setup 1.2.0");
+    let sig = k.sign(data, &kind("1.1.0")).replace(&format!("trusted comment: {}", kind("1.1.0")), &format!("trusted comment: {}", kind("1.2.0")));
     assert!(verify_with(&k.public(), data, &sig, SETUP_KIND, V).is_err());
 }
 
@@ -106,7 +113,7 @@ fn legacy_unhashed_signatures_are_refused() {
     let mut line = b"Ed".to_vec();
     line.extend_from_slice(&k.id);
     line.extend_from_slice(&sig);
-    let trusted = "mr-photoprint-setup 1.2.0";
+    let trusted = &kind("1.2.0");
     let mut global = sig.to_vec();
     global.extend_from_slice(trusted.as_bytes());
     let text = format!("untrusted comment: x\n{}\ntrusted comment: {trusted}\n{}\n", b64(&line), b64(&k.sk.sign(&global).to_bytes()));
@@ -119,7 +126,7 @@ fn broken_signatures_and_keys_are_refused() {
     for bad in ["", "garbage", "untrusted comment: x\n!!!\ntrusted comment: y\n!!!\n"] {
         assert!(verify_with(&k.public(), b"x", bad, SETUP_KIND, V).is_err());
     }
-    let sig = k.sign(b"x", "mr-photoprint-setup 1.2.0");
+    let sig = k.sign(b"x", &kind("1.2.0"));
     assert!(verify_with("", b"x", &sig, SETUP_KIND, V).is_err());
     assert!(verify_with("not a key", b"x", &sig, SETUP_KIND, V).is_err());
 }
@@ -129,7 +136,7 @@ fn the_built_in_key_is_a_real_key_or_disables_updates() {
     // Either the release key is set up, or no update can ever pass.
     if !key_configured() {
         let k = Key::new(7);
-        let sig = k.sign(b"x", "mr-photoprint-setup 1.2.0");
+        let sig = k.sign(b"x", &kind("1.2.0"));
         assert!(verify(b"x", &sig, SETUP_KIND, V).is_err());
     }
 }
@@ -157,8 +164,8 @@ fn dl(name: &str) -> String {
 
 #[test]
 fn newer_release_with_signed_installer_is_found() {
-    let (i, s) = (dl("MrPhotoPrint-Setup-1.2.0.exe"), dl("MrPhotoPrint-Setup-1.2.0.exe.minisig"));
-    let json = release_json("v1.2.0", &[("MrPhotoPrint-Setup-1.2.0.exe", &i), ("MrPhotoPrint-Setup-1.2.0.exe.minisig", &s)], "");
+    let (i, s) = (dl(&INST), dl(&SIG));
+    let json = release_json("v1.2.0", &[(INST.as_str(), &i), (SIG.as_str(), &s)], "");
     let r = parse_latest(&json, Version(1, 0, 0)).unwrap().unwrap();
     assert_eq!(r.version, V);
     assert_eq!((r.installer_url, r.signature_url, r.size), (i, s, 1234));
@@ -168,8 +175,8 @@ fn newer_release_with_signed_installer_is_found() {
 
 #[test]
 fn releases_that_are_not_offered() {
-    let (i, s) = (dl("MrPhotoPrint-Setup-1.2.0.exe"), dl("MrPhotoPrint-Setup-1.2.0.exe.minisig"));
-    let both = [("MrPhotoPrint-Setup-1.2.0.exe", i.as_str()), ("MrPhotoPrint-Setup-1.2.0.exe.minisig", s.as_str())];
+    let (i, s) = (dl(&INST), dl(&SIG));
+    let both = [(INST.as_str(), i.as_str()), (SIG.as_str(), s.as_str())];
     let none = |json: Vec<u8>, cur| parse_latest(&json, cur).unwrap().is_none();
     assert!(none(release_json("v1.2.0", &both, ""), Version(1, 2, 0)), "same version");
     assert!(none(release_json("v1.2.0", &both, ""), Version(1, 3, 0)), "older than running");
@@ -178,9 +185,9 @@ fn releases_that_are_not_offered() {
     assert!(none(release_json("v1.2.0", &both[..1], ""), Version(1, 0, 0)), "no signature");
     assert!(none(release_json("nightly", &both, ""), Version(1, 0, 0)));
     // Files somewhere else than this project's releases are ignored.
-    let evil = [("MrPhotoPrint-Setup-1.2.0.exe", "https://evil.example/MrPhotoPrint-Setup-1.2.0.exe"), both[1]];
+    let evil = [(INST.as_str(), "https://evil.example/MrPhotoPrint-Setup-1.2.0.exe"), both[1]];
     assert!(none(release_json("v1.2.0", &evil, ""), Version(1, 0, 0)));
-    let other_repo = [("MrPhotoPrint-Setup-1.2.0.exe", "https://github.com/someone/else/releases/download/v1.2.0/MrPhotoPrint-Setup-1.2.0.exe"), both[1]];
+    let other_repo = [(INST.as_str(), "https://github.com/someone/else/releases/download/v1.2.0/MrPhotoPrint-Setup-1.2.0.exe"), both[1]];
     assert!(none(release_json("v1.2.0", &other_repo, ""), Version(1, 0, 0)));
     assert!(parse_latest(b"<html>", Version(1, 0, 0)).is_err());
 }
@@ -298,4 +305,53 @@ fn install_folder_is_compared_whatever_its_spelling() {
     assert!(same_dir("D:/Apps/X", r"D:\Apps\X"));
     assert!(!same_dir(r"D:\Apps\X", r"D:\Apps\X2"));
     assert!(!same_dir("", ""), "a missing registry value matches nothing");
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+
+    fn app(dir: &Path, content: &str) -> PathBuf {
+        let app = dir.join("Mr. PhotoPrint.app");
+        let bin = app.join("Contents").join("MacOS");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("MrPhotoPrint"), content).unwrap();
+        app
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join("mrphotoprint-tests").join(name);
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn only_a_real_app_bundle_is_replaced() {
+        let of = |s: &str| sys::bundle_of(Path::new(s));
+        assert_eq!(of("/Applications/Mr. PhotoPrint.app/Contents/MacOS/MrPhotoPrint"), Some("/Applications/Mr. PhotoPrint.app".into()));
+        assert_eq!(of("/Users/x/target/release/MrPhotoPrint"), None);
+        assert_eq!(of("/private/var/folders/a/AppTranslocation/B/d/Mr. PhotoPrint.app/Contents/MacOS/MrPhotoPrint"), None);
+    }
+
+    #[test]
+    fn update_swaps_the_program_and_leaves_nothing_behind() {
+        let d = folder("mac-update");
+        let installed = app(&d.join("Programme"), "old");
+        let new = app(&d.join("build"), "new");
+        let zip = d.join("u.zip");
+        assert!(std::process::Command::new("/usr/bin/ditto").args(["-c", "-k", "--keepParent"]).arg(&new).arg(&zip).status().unwrap().success());
+        sys::replace(&installed, &std::fs::read(&zip).unwrap()).unwrap();
+        assert_eq!(std::fs::read_to_string(installed.join("Contents/MacOS/MrPhotoPrint")).unwrap(), "new");
+        assert_eq!(std::fs::read_dir(d.join("Programme")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_broken_update_keeps_the_old_program() {
+        let d = folder("mac-update-broken");
+        let installed = app(&d, "old");
+        assert!(sys::replace(&installed, b"PK\x03\x04 not really a zip").is_err());
+        assert_eq!(std::fs::read_to_string(installed.join("Contents/MacOS/MrPhotoPrint")).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+    }
 }

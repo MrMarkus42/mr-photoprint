@@ -349,7 +349,9 @@ impl FotoApp {
             if ui.button(t("Lizenzen der Bausteine anzeigen", "Show component licences")).clicked() {
                 let local = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("THIRD_PARTY_LICENSES.html"))).filter(|p| p.is_file());
                 match local {
-                    Some(p) => open_path(&p),
+                    Some(p) => {
+                        open_path(&p);
+                    }
                     None => ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/releases/latest", crate::update::REPO_URL))),
                 }
             }

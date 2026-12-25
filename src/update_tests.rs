@@ -230,7 +230,7 @@ fn portable_copy_never_installs() {
     assert!(install(Path::new("nothing.exe"), "", V, false).is_err());
 }
 
-/// Talks to the real GitHub (run by hand: `cargo test live_ -- --ignored`).
+/// Talks to the real GitHub (run by hand with `MRPP_LIVE_TESTS=1`: `cargo test live_ -- --ignored`).
 #[test]
 #[ignore]
 fn live_github_answers() {
@@ -273,7 +273,7 @@ fn release_key_is_set_up() {
 }
 
 /// The real update path against the published release, as an older version would see it
-/// (run by hand: `cargo test live_own_release -- --ignored --nocapture`).
+/// (run by hand with `MRPP_LIVE_TESTS=1`: `cargo test live_own_release -- --ignored --nocapture`).
 #[test]
 #[ignore]
 fn live_own_release_verifies() {
@@ -290,4 +290,12 @@ fn live_own_release_verifies() {
     bad[1000] ^= 1;
     assert!(verify(&bad, &sig, SETUP_KIND, r.version).is_err());
     println!("release {} ({} bytes) verified; current build {} sees no update: {:?}", r.version, data.len(), Version::current(), parse_latest(&body, Version::current()).unwrap().map(|r| r.version));
+}
+
+#[test]
+fn install_folder_is_compared_whatever_its_spelling() {
+    assert!(same_dir(r"D:\Apps\Mr. PhotoPrint\", r"d:\apps\mr. photoprint"));
+    assert!(same_dir("D:/Apps/X", r"D:\Apps\X"));
+    assert!(!same_dir(r"D:\Apps\X", r"D:\Apps\X2"));
+    assert!(!same_dir("", ""), "a missing registry value matches nothing");
 }

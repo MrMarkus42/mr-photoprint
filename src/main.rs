@@ -8,6 +8,7 @@ mod layout;
 mod log;
 mod logo;
 mod model;
+mod outside;
 mod printer;
 mod render;
 mod settings_ui;

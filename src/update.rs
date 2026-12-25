@@ -390,6 +390,13 @@ fn cleanup_old_downloads() {
 
 // ------------------------------------------------------------------------------- installation
 
+/// The same folder, however it is written (case, slashes, a trailing backslash).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn same_dir(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    !norm(a).is_empty() && norm(a) == norm(b)
+}
+
 /// How this copy of the program was installed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Install {
@@ -406,6 +413,14 @@ pub fn install_kind() -> Install {
     let Some(dir) = exe.parent() else { return Install::Portable };
     if !dir.join("unins000.exe").exists() {
         return Install::Portable;
+    }
+    // The installer notes the folder: under "all users" or under the current user. Without this a
+    // copy installed for everyone in a folder of one's own choice would get a second, private copy.
+    #[cfg(windows)]
+    for (all_users, kind) in [(true, Install::AllUsers), (false, Install::CurrentUser)] {
+        if sys::installed_dir(all_users).is_some_and(|d| same_dir(&d, &dir.to_string_lossy())) {
+            return kind;
+        }
     }
     let lower = dir.to_string_lossy().to_lowercase();
     let in_program_files = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
@@ -438,7 +453,25 @@ mod sys {
 
     const FILE_SHARE_READ: u32 = 1;
 
+    /// The folder the installer (AppId in installer/MrPhotoPrint.iss) noted in the registry.
+    pub fn installed_dir(all_users: bool) -> Option<String> {
+        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+        let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{57F687E9-50DE-42AB-9CF2-CE059AAEE9DB}_is1");
+        let root = if all_users { HKEY_LOCAL_MACHINE } else { HKEY_CURRENT_USER };
+        let mut buf = vec![0u16; 1024];
+        let mut bytes = (buf.len() * 2) as u32;
+        let r = unsafe { RegGetValueW(root, key, w!("InstallLocation"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut bytes)) };
+        if r.is_err() {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0)?;
+        Some(String::from_utf16_lossy(&buf[..end]))
+    }
+
     pub fn install(file: &Path, signature: &str, version: Version, kind: Install, relaunch: bool) -> Result<(), String> {
+        if !crate::outside::allowed() {
+            return Err(crate::outside::OFF.into());
+        }
         // Others may read the file but not change, replace or delete it while we hold it.
         let mut f = std::fs::OpenOptions::new()
             .read(true)
@@ -518,6 +551,9 @@ pub mod http {
         };
         if host.is_empty() || host.contains(['@', ':', '\\']) {
             return Err("bad host".into());
+        }
+        if !crate::outside::network_allowed() {
+            return Err(crate::outside::OFF.into());
         }
         let fail = |what: &str| ts(format!("Verbindung fehlgeschlagen ({what})."), format!("Connection failed ({what})."));
 

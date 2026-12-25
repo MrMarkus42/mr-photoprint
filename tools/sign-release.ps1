@@ -3,7 +3,7 @@
   Signs a release that GitHub Actions has built, and publishes it.
 
 .DESCRIPTION
-  1. Downloads installer, portable ZIP and SHA256SUMS.txt of the draft release v<Version>.
+  1. Downloads all files of the draft release v<Version>.
   2. Checks the checksums and GitHub's build attestation (the files were built by this
      repository's release workflow from the tagged commit - not uploaded by someone else).
   3. Signs both files with the secret key on THIS PC (minisign asks for the password). The
@@ -34,7 +34,7 @@ New-Item -ItemType Directory $work | Out-Null
 
 Write-Host "Tag $tag points to:" -ForegroundColor Cyan
 gh api "repos/$repo/commits/$tag" --jq .sha
-gh release download $tag --repo $repo --dir $work --pattern $setup --pattern $zip --pattern 'SHA256SUMS.txt'
+gh release download $tag --repo $repo --dir $work
 if ($LASTEXITCODE -ne 0) { throw 'download failed - does the draft release exist?' }
 
 Write-Host 'Checking checksums ...' -ForegroundColor Cyan

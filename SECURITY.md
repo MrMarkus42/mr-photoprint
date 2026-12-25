@@ -13,6 +13,8 @@ melden.
 Only the latest release is supported with fixes. / Fehlerbehebungen gibt es nur für die neueste
 Version.
 
+What was checked for each release: [docs/PRUEFPROTOKOLL.md](docs/PRUEFPROTOKOLL.md) (German).
+
 ## How Mr. PhotoPrint protects you
 
 **Photos are untrusted input.** The format is recognised by content, not file name; sizes are

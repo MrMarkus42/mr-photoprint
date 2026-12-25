@@ -344,3 +344,55 @@ fn real_borderless() {
         println!("{label:<12} paper {paper:?} tray {tray:?} media {media:?}: margins {:?} bleed {} refused {:?} area {:?}", pg.hard, pg.bleed, crate::layout::borderless_refused(&pg, &job), crate::layout::printable_area(&pg, &job));
     }
 }
+
+#[test]
+fn tests_cannot_print() {
+    let d = tmp_dir("no-print");
+    let items = vec![photo(&d, "a.png", 60, 40)];
+    let job = JobSettings::default();
+    let sheets = plan(&items, &job);
+    let pj = PrintJob { printer: "Microsoft Print to PDF".into(), devmode: None, sheets, items, job };
+    let sent = Mutex::new(0);
+    assert!(run_print(&pj, &control(), &|_| *sent.lock().unwrap() += 1).is_err());
+    assert_eq!(*sent.lock().unwrap(), 0);
+}
+
+/// A sheet without one readable photo has nothing to print: no page may be started for it.
+#[test]
+fn unreadable_sheets_are_found_before_the_page_begins() {
+    let d = tmp_dir("readable");
+    let good = photo(&d, "gut.png", 60, 40);
+    let bad = photo(&d, "kaputt.png", 60, 40);
+    std::fs::write(&bad.path, b"\x89PNG\r\n\x1a\n cut off, nothing useful follows here").unwrap();
+    let gone = photo(&d, "weg.png", 60, 40);
+    std::fs::remove_file(&gone.path).unwrap();
+    let items = vec![bad, gone, good];
+    let mut cache = None;
+
+    let single = plan(&items, &JobSettings::default());
+    let (first, errors) = first_readable(&single[0], &items, &mut cache);
+    assert_eq!((first, errors.len(), errors[0].0), (None, 1, 0));
+    assert_eq!(first_readable(&single[2], &items, &mut cache).0, Some(0));
+
+    // Four per sheet: the good photo is still printed, the others are reported.
+    let four = plan(&items, &JobSettings { cols: 2, rows: 2, ..Default::default() });
+    let (first, errors) = first_readable(&four[0], &items, &mut cache);
+    assert_eq!(first, Some(2));
+    assert_eq!(errors.iter().map(|e| e.0).collect::<Vec<_>>(), [0, 1]);
+}
+
+#[test]
+fn a_second_export_keeps_the_first() {
+    let d = tmp_dir("export-twice");
+    let out = d.join("out");
+    let items = vec![photo(&d, "a.png", 60, 40)];
+    let job = JobSettings { export_dir: out.to_string_lossy().into_owned(), quality: QUALITY_DRAFT, ..Default::default() };
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("Blatt_0001_a.jpg"), b"earlier").unwrap();
+    for _ in 0..2 {
+        let pj = PrintJob { printer: EXPORT_PRINTER.into(), devmode: None, sheets: plan(&items, &job), items: items.clone(), job: job.clone() };
+        run_export(&pj, &control(), &|_| {}).unwrap();
+    }
+    assert_eq!(std::fs::read(out.join("Blatt_0001_a.jpg")).unwrap(), b"earlier");
+    assert!(image::open(out.join("Blatt_0001_a (2).jpg")).is_ok() && image::open(out.join("Blatt_0001_a (3).jpg")).is_ok());
+}

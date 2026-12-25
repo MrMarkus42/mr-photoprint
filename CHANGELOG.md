@@ -3,6 +3,34 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [SemVer](https://semver.org).
 
+## [1.0.2] (2026-12-25)
+
+### English
+- No more blank sheets: a sheet whose photos can no longer be read is left out and reported.
+- "Printed" now means Windows has accepted the page. If a job is stopped or fails, photos whose
+  document was cancelled are no longer counted as printed.
+- Photos that failed can be tried again (right-click), error messages can be copied.
+- Saving as JPEG never overwrites earlier files, it adds a number instead.
+- Updates find copies installed for all users in a folder of your own choice.
+- The log file no longer contains the name of your home folder.
+- Updated libraries (serde_json, url, wgpu). None of the known problems could be reached in 1.0.1.
+- Every build is now checked for vulnerabilities, secrets and suspicious code; each release comes
+  with a parts list (SBOM).
+
+### Deutsch
+- Keine leeren Blätter mehr: Ein Blatt, dessen Fotos nicht mehr lesbar sind, wird ausgelassen und
+  gemeldet.
+- „Gedruckt“ heißt jetzt, dass Windows die Seite angenommen hat. Wird ein Auftrag gestoppt oder
+  schlägt er fehl, zählen Fotos aus dem verworfenen Auftrag nicht mehr als gedruckt.
+- Fehlgeschlagene Fotos lassen sich erneut versuchen (Rechtsklick), Fehlermeldungen kopieren.
+- Das Speichern als JPEG überschreibt nie frühere Dateien, sondern hängt eine Nummer an.
+- Updates erkennen auch Installationen für alle Benutzer in einem selbst gewählten Ordner.
+- Die Protokolldatei enthält den Namen des Benutzerordners nicht mehr.
+- Bibliotheken aktualisiert (serde_json, url, wgpu). Keins der bekannten Probleme war in 1.0.1
+  erreichbar.
+- Jeder Build wird jetzt auf Schwachstellen, Geheimnisse und verdächtigen Code geprüft, jede
+  Version bringt eine Stückliste (SBOM) mit.
+
 ## [1.0.1] – 2026-11-12
 
 ### English
@@ -58,5 +86,6 @@ First public release. / Erste öffentliche Version.
 - Signierte automatische Updates von GitHub (optional, nur mit Ihrer Zustimmung); Installer für
   „nur mich“ (ohne Administratorrechte) oder „alle Benutzer“; portable ZIP-Version.
 
+[1.0.2]: https://github.com/MrMarkus42/mr-photoprint/releases/tag/v1.0.2
 [1.0.1]: https://github.com/MrMarkus42/mr-photoprint/releases/tag/v1.0.1
 [1.0.0]: https://github.com/MrMarkus42/mr-photoprint/releases/tag/v1.0.0

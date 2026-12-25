@@ -117,6 +117,8 @@ pub fn orient(w: f32, h: f32, landscape: Option<bool>) -> (f32, f32) {
 pub enum JobEvent {
     Sheet { done: usize, total: usize },
     ItemDone { item: usize, ok: bool, message: String },
+    /// Reported as printed, but its document was cancelled afterwards.
+    NotPrinted { item: usize },
     Finished { ok: bool, message: String },
 }
 
@@ -186,6 +188,60 @@ fn finished_items(sheets: &[Sheet], i: usize) -> Vec<usize> {
     out
 }
 
+/// The photo read last (sheets often show the same one again).
+type PhotoCache = Option<(PathBuf, image::DynamicImage)>;
+
+fn cached<'a>(cache: &'a mut PhotoCache, item: &Item) -> Result<&'a image::DynamicImage, String> {
+    if cache.as_ref().map(|c| &c.0) != Some(&item.path) {
+        *cache = None; // free the old picture before the next one is read
+        *cache = Some((item.path.clone(), crate::render::load_oriented(&item.path)?));
+    }
+    cache.as_ref().map(|c| &c.1).ok_or_else(String::new)
+}
+
+/// The first cell of a sheet whose photo can be read, and the errors of those before it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn first_readable(sheet: &Sheet, items: &[Item], cache: &mut PhotoCache) -> (Option<usize>, Vec<(usize, String)>) {
+    let mut errors = Vec::new();
+    let first = sheet.cells.iter().position(|cell| match cached(cache, &items[cell.item]) {
+        Ok(_) => true,
+        Err(e) => {
+            errors.push((cell.item, e));
+            false
+        }
+    });
+    (first, errors)
+}
+
+/// Create `<base>.jpg` – or `<base> (2).jpg` and so on, so an earlier export is never overwritten.
+fn create_new_jpeg(dir: &std::path::Path, base: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
+    for k in 1..10_000 {
+        let name = if k == 1 { format!("{base}.jpg") } else { format!("{base} ({k}).jpg") };
+        let path = dir.join(name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            r => return r.map(|f| (f, path)),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
+}
+
+/// Write a sheet as a JPEG file; a half-written file is removed again.
+fn save_jpeg(dir: &std::path::Path, base: &str, img: &image::RgbImage) -> Result<(), String> {
+    use std::io::Write;
+    let (file, path) = create_new_jpeg(dir, base).map_err(|e| e.to_string())?;
+    let mut out = std::io::BufWriter::new(file);
+    let mut r = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95).encode_image(img).map_err(|e| e.to_string());
+    if r.is_ok() {
+        r = out.flush().map_err(|e| e.to_string());
+    }
+    drop(out);
+    if r.is_err() {
+        let _ = std::fs::remove_file(&path);
+    }
+    r
+}
+
 fn run_export(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result<usize, String> {
     let dir = PathBuf::from(&job.job.export_dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{} {}: {e}", t("Ordner", "Folder"), dir.display()))?;
@@ -198,12 +254,8 @@ fn run_export(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result
         }
         let first = &job.items[sheet.cells[0].item];
         let stem = first.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let out = dir.join(format!("{}_{:04}_{stem}.jpg", t("Blatt", "Sheet"), i + 1));
-        let res = crate::render::render_sheet(sheet, &job.items, &job.job, dpi, &mut cache).and_then(|img| {
-            let f = std::fs::File::create(&out).map_err(|e| e.to_string())?;
-            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(f), 95);
-            enc.encode_image(&img).map_err(|e| e.to_string())
-        });
+        let base = format!("{}_{:04}_{stem}", t("Blatt", "Sheet"), i + 1);
+        let res = crate::render::render_sheet(sheet, &job.items, &job.job, dpi, &mut cache).and_then(|img| save_jpeg(&dir, &base, &img));
         for it in finished_items(&job.sheets, i) {
             send(JobEvent::ItemDone {
                 item: it,
@@ -241,7 +293,7 @@ mod sys {
 #[cfg(windows)]
 mod sys {
     use super::*;
-    use crate::render::{load_oriented, prepare, wants_gray, decoration_lines};
+    use crate::render::{prepare, wants_gray, decoration_lines};
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::*;
@@ -259,8 +311,10 @@ mod sys {
             let (mut need, mut count) = (0u32, 0u32);
             let _ = EnumPrintersW(flags, PCWSTR::null(), 4, None, &mut need, &mut count);
             if need > 0 {
-                let mut buf = vec![0u8; need as usize];
-                if EnumPrintersW(flags, PCWSTR::null(), 4, Some(&mut buf), &mut need, &mut count).is_ok() {
+                // u64 units, so the PRINTER_INFO_4W array in it is aligned.
+                let mut buf = vec![0u64; (need as usize).div_ceil(8)];
+                let bytes = std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len() * 8);
+                if EnumPrintersW(flags, PCWSTR::null(), 4, Some(bytes), &mut need, &mut count).is_ok() {
                     let infos = std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_4W, count as usize);
                     for i in infos {
                         names.push(wide_to_string(i.pPrinterName));
@@ -451,7 +505,7 @@ mod sys {
             let name = HSTRING::from(printer);
             let dmp = dm.as_ref().map(|d| d.as_ptr() as *const DEVMODEW);
             let n = DeviceCapabilitiesW(&name, PCWSTR::null(), DC_PAPERS, None, dmp);
-            if n > 0 {
+            if n > 0 && n < 4096 {
                 let n = n as usize;
                 let mut ids = vec![0u16; n];
                 let mut names = vec![0u16; n * 64];
@@ -471,7 +525,7 @@ mod sys {
                 }
             }
             let n = DeviceCapabilitiesW(&name, PCWSTR::null(), DC_BINS, None, dmp);
-            if n > 0 {
+            if n > 0 && n < 4096 {
                 let n = n as usize;
                 let mut ids = vec![0u16; n];
                 let mut names = vec![0u16; n * 24];
@@ -572,6 +626,9 @@ mod sys {
     }
 
     pub fn properties_dialog(printer: &str, hwnd: isize, dm: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        if !crate::outside::allowed() {
+            return None;
+        }
         let base = dm.as_deref().and_then(checked_devmode).or_else(|| default_devmode(printer))?;
         unsafe {
             let name = HSTRING::from(printer);
@@ -621,100 +678,146 @@ mod sys {
         }
     }
 
-    pub fn run_print(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result<usize, String> {
-        let total = job.sheets.len();
-        let name = HSTRING::from(job.printer.as_str());
-        let mut hdc: Option<(HDC, Vec<u8>)> = None;
-        let mut cache: Option<(PathBuf, image::DynamicImage)> = None;
-        let doc_name = HSTRING::from("Mr. PhotoPrint");
-        let one_job = job.job.single_job || job.job.collage();
-        let finish = |hdc: &mut Option<(HDC, Vec<u8>)>| unsafe {
-            if let Some((h, _)) = hdc.take() {
-                EndDoc(h);
-                let _ = DeleteDC(h);
+    /// An open print document. Dropped without `end` it is cancelled, so no way out of the print
+    /// loop (an error, "Stop", a crash) leaves half a document in the queue.
+    struct Doc {
+        hdc: HDC,
+        dm: Vec<u8>,
+        started: bool,
+    }
+
+    impl Doc {
+        fn start(job: &PrintJob, title: &str, dm: Vec<u8>) -> Result<Doc, String> {
+            let name = HSTRING::from(job.printer.as_str());
+            let hdc = unsafe { CreateDCW(PCWSTR::null(), &name, PCWSTR::null(), Some(dm.as_ptr() as *const DEVMODEW)) };
+            if hdc.is_invalid() {
+                return Err(ts(format!("Drucker „{}“ kann nicht geöffnet werden.", job.printer), format!("Printer \"{}\" cannot be opened.", job.printer)));
             }
+            let mut doc = Doc { hdc, dm, started: false };
+            let title = HSTRING::from(title);
+            let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: PCWSTR(title.as_ptr()), ..Default::default() };
+            if unsafe { StartDocW(hdc, &di) } <= 0 {
+                return Err(t("Der Druckauftrag konnte nicht gestartet werden.", "The print job could not be started.").into());
+            }
+            doc.started = true;
+            Ok(doc)
+        }
+
+        /// Hand the finished document to Windows.
+        fn end(mut self) -> Result<(), String> {
+            self.started = false;
+            if unsafe { EndDoc(self.hdc) } > 0 {
+                Ok(())
+            } else {
+                Err(t("Windows hat den Druckauftrag nicht angenommen.", "Windows did not accept the print job.").into())
+            }
+        }
+    }
+
+    impl Drop for Doc {
+        fn drop(&mut self) {
+            unsafe {
+                if self.started {
+                    AbortDoc(self.hdc);
+                }
+                let _ = DeleteDC(self.hdc);
+            }
+        }
+    }
+
+    pub fn run_print(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent)) -> Result<usize, String> {
+        if !crate::outside::allowed() {
+            return Err(crate::outside::OFF.into());
+        }
+        let mut doc = None;
+        // Photos reported as printed whose document has not been handed over yet.
+        let mut pending = Vec::new();
+        let result = print_sheets(job, c, send, &mut doc, &mut pending);
+        let result = match (result, doc.take()) {
+            (Ok(()), Some(d)) => d.end(),
+            (r, _cancelled) => r,
         };
+        if result.is_err() {
+            for item in pending {
+                send(JobEvent::NotPrinted { item });
+            }
+        }
+        result.map(|_| job.sheets.len())
+    }
+
+    fn print_sheets(job: &PrintJob, c: &JobControl, send: &dyn Fn(JobEvent), doc: &mut Option<Doc>, pending: &mut Vec<usize>) -> Result<(), String> {
+        let total = job.sheets.len();
+        let mut cache: PhotoCache = None;
+        let one_job = job.job.single_job || job.job.collage();
         for (i, sheet) in job.sheets.iter().enumerate() {
             if !wait_if_paused(c) {
-                if let Some((h, _)) = hdc.take() {
-                    unsafe {
-                        AbortDoc(h);
-                        let _ = DeleteDC(h);
-                    }
-                }
                 return Err(t("Vom Benutzer gestoppt.", "Stopped by the user.").into());
             }
-            let first = &job.items[sheet.settings_of];
-            let color = first.settings(&job.job).color;
-            let dm = devmode_for(&job.printer, job.devmode.as_deref(), sheet.paper, sheet.tray, sheet.media, sheet.landscape, color, job.job.quality)
-                .ok_or(t("Die Druckereinstellungen können nicht gelesen werden.", "The printer settings cannot be read."))?;
-            let new_doc = !one_job && i > 0 && job.sheets[i - 1].settings_of != sheet.settings_of;
-            if new_doc {
-                finish(&mut hdc);
-            }
-            unsafe {
-                match &mut hdc {
-                    None => {
-                        let h = CreateDCW(PCWSTR::null(), &name, PCWSTR::null(), Some(dm.as_ptr() as *const DEVMODEW));
-                        if h.is_invalid() {
-                            return Err(ts(format!("Drucker „{}“ kann nicht geöffnet werden.", job.printer), format!("Printer \"{}\" cannot be opened.", job.printer)));
-                        }
-                        let title = if one_job { doc_name.clone() } else { HSTRING::from(first.name.as_str()) };
-                        let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: PCWSTR(title.as_ptr()), ..Default::default() };
-                        if StartDocW(h, &di) <= 0 {
-                            let _ = DeleteDC(h);
-                            return Err(t("Der Druckauftrag konnte nicht gestartet werden.", "The print job could not be started.").into());
-                        }
-                        hdc = Some((h, dm));
-                    }
-                    Some((h, cur)) => {
-                        if *cur != dm {
-                            ResetDCW(*h, dm.as_ptr() as *const DEVMODEW);
-                            *cur = dm;
-                        }
+            // Read before the page begins: a sheet without a single readable photo is left out
+            // instead of feeding a blank piece of photo paper.
+            let (first_ok, mut errors) = first_readable(sheet, &job.items, &mut cache);
+            if let Some(first_ok) = first_ok {
+                let first = &job.items[sheet.settings_of];
+                let color = first.settings(&job.job).color;
+                let dm = devmode_for(&job.printer, job.devmode.as_deref(), sheet.paper, sheet.tray, sheet.media, sheet.landscape, color, job.job.quality)
+                    .ok_or(t("Die Druckereinstellungen können nicht gelesen werden.", "The printer settings cannot be read."))?;
+                if !one_job && i > 0 && job.sheets[i - 1].settings_of != sheet.settings_of {
+                    if let Some(d) = doc.take() {
+                        d.end()?;
+                        pending.clear();
                     }
                 }
-                let h = hdc.as_ref().unwrap().0;
-                if StartPage(h) <= 0 {
-                    finish(&mut hdc);
-                    return Err(t("Seite konnte nicht begonnen werden.", "The page could not be started.").into());
+                match doc {
+                    None => *doc = Some(Doc::start(job, if one_job { "Mr. PhotoPrint" } else { &first.name }, dm)?),
+                    Some(d) if d.dm != dm => {
+                        if unsafe { ResetDCW(d.hdc, dm.as_ptr() as *const DEVMODEW) }.is_invalid() {
+                            return Err(t("Der Drucker nimmt die Papiereinstellungen nicht an.", "The printer does not accept the paper settings.").into());
+                        }
+                        d.dm = dm;
+                    }
+                    Some(_) => {}
                 }
-                let m = measure(h);
-                let mut errors = Vec::new();
-                for cell in &sheet.cells {
-                    let item = &job.items[cell.item];
-                    if cache.as_ref().map(|c| &c.0) != Some(&item.path) {
-                        match load_oriented(&item.path) {
-                            Ok(img) => cache = Some((item.path.clone(), img)),
-                            Err(e) => {
-                                errors.push((cell.item, e));
-                                continue;
+                let Some(h) = doc.as_ref().map(|d| d.hdc) else { return Err(String::new()) };
+                unsafe {
+                    if StartPage(h) <= 0 {
+                        return Err(t("Seite konnte nicht begonnen werden.", "The page could not be started.").into());
+                    }
+                    let m = measure(h);
+                    for cell in &sheet.cells[first_ok..] {
+                        let item = &job.items[cell.item];
+                        match cached(&mut cache, item) {
+                            Ok(img) => {
+                                if let Some(p) = prepare(img, &cell.placement, m.dpi, m.offset, wants_gray(item, &job.job), false) {
+                                    blit(h, &p);
+                                }
                             }
+                            Err(e) => errors.push((cell.item, e)),
                         }
                     }
-                    let img = &cache.as_ref().unwrap().1;
-                    if let Some(p) = prepare(img, &cell.placement, m.dpi, m.offset, wants_gray(item, &job.job), false) {
-                        blit(h, &p);
+                    let px = |v: f32, d: f32| (v / 25.4 * d).round() as i32;
+                    let brush = GetStockObject(BLACK_BRUSH);
+                    for r in decoration_lines(sheet, &job.job) {
+                        let x0 = px(r.x - m.offset.0, m.dpi.0);
+                        let y0 = px(r.y - m.offset.1, m.dpi.1);
+                        let rc = RECT { left: x0, top: y0, right: x0 + px(r.w, m.dpi.0).max(1), bottom: y0 + px(r.h, m.dpi.1).max(1) };
+                        FillRect(h, &rc, HBRUSH(brush.0));
+                    }
+                    // Only a page Windows has accepted counts as printed.
+                    if EndPage(h) <= 0 {
+                        return Err(t("Windows hat die Seite nicht angenommen (Drucker aus, Papier leer oder Speicher voll?).", "Windows did not accept the page (printer off, out of paper or disk full?).").into());
                     }
                 }
-                let px = |v: f32, d: f32| (v / 25.4 * d).round() as i32;
-                let brush = GetStockObject(BLACK_BRUSH);
-                for r in decoration_lines(sheet, &job.job) {
-                    let x0 = px(r.x - m.offset.0, m.dpi.0);
-                    let y0 = px(r.y - m.offset.1, m.dpi.1);
-                    let rc = RECT { left: x0, top: y0, right: x0 + px(r.w, m.dpi.0).max(1), bottom: y0 + px(r.h, m.dpi.1).max(1) };
-                    FillRect(h, &rc, HBRUSH(brush.0));
+            }
+            for item in finished_items(&job.sheets, i) {
+                let err = errors.iter().find(|e| e.0 == item).map(|e| e.1.clone());
+                if err.is_none() {
+                    pending.push(item);
                 }
-                EndPage(h);
-                for it in finished_items(&job.sheets, i) {
-                    let err = errors.iter().find(|e| e.0 == it).map(|e| e.1.clone());
-                    send(JobEvent::ItemDone { item: it, ok: err.is_none(), message: err.unwrap_or_else(|| t("Gedruckt", "Printed").into()) });
-                }
+                send(JobEvent::ItemDone { item, ok: err.is_none(), message: err.unwrap_or_else(|| t("Gedruckt", "Printed").into()) });
             }
             send(JobEvent::Sheet { done: i + 1, total });
         }
-        finish(&mut hdc);
-        Ok(total)
+        Ok(())
     }
 }
 

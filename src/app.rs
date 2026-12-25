@@ -333,6 +333,7 @@ impl FotoApp {
                     self.thumbs.insert(path, tex);
                 }
                 Loaded::Failed { path, message } => {
+                    crate::log::warn(&format!("photo not opened: {message}"));
                     for it in self.items.iter_mut().filter(|i| i.path == path) {
                         it.status = ItemStatus::Failed;
                         it.checked = false;
@@ -357,6 +358,14 @@ impl FotoApp {
                             if let Some(it) = self.items.get_mut(idx) {
                                 it.status = if ok { ItemStatus::Printed } else { ItemStatus::Failed };
                                 it.message = message;
+                            }
+                        }
+                    }
+                    JobEvent::NotPrinted { item } => {
+                        if let Some(&idx) = run.map.get(item) {
+                            if let Some(it) = self.items.get_mut(idx) {
+                            it.status = ItemStatus::Waiting;
+                            it.message = t("Auftrag abgebrochen: bitte prüfen, ob dieses Foto gedruckt wurde.", "Job cancelled: please check whether this photo was printed.").into();
                             }
                         }
                     }
@@ -781,7 +790,12 @@ impl FotoApp {
         });
         if !self.message.is_empty() {
             ui.add_space(2.0);
-            ui.label(RichText::new(&self.message).size(13.0).color(c.accent2));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&self.message).size(13.0).color(c.accent2));
+                if ui.add(egui::Button::new(RichText::new(t("Kopieren", "Copy")).size(12.0).color(c.dim)).frame(false)).clicked() {
+                    ui.ctx().copy_text(self.message.clone());
+                }
+            });
         }
         ui.add_space(10.0);
 
@@ -900,6 +914,8 @@ impl FotoApp {
             return;
         }
         let mut what: Option<&str> = None;
+        let errors: Vec<&str> = self.items.iter().filter(|i| i.selected && i.status == ItemStatus::Failed).map(|i| i.message.as_str()).collect();
+        let errors = errors.join("\n");
         resp.context_menu(|ui| {
             let mut pick = |ui: &mut Ui, label: &str, w: &'static str| {
                 if ui.button(label).clicked() {
@@ -916,6 +932,14 @@ impl FotoApp {
             pick(ui, t("Enthaltenden Ordner öffnen", "Open containing folder"), "folder");
             ui.separator();
             pick(ui, t("Entfernen", "Remove"), "remove");
+            if !errors.is_empty() {
+                ui.separator();
+                pick(ui, t("Erneut versuchen", "Try again"), "retry");
+                if ui.button(t("Fehlermeldung kopieren", "Copy error message")).clicked() {
+                    ui.ctx().copy_text(errors.clone());
+                    ui.close();
+                }
+            }
         });
         if let Some(w) = what {
             self.selection_action(w);
@@ -953,6 +977,14 @@ impl FotoApp {
             "folder" => {
                 if let Some(dir) = sel.first().and_then(|&i| self.items[i].path.parent().map(|d| d.to_path_buf())) {
                     open_path(&dir);
+                }
+            }
+            "retry" => {
+                for it in self.items.iter_mut().filter(|i| i.selected && i.status == ItemStatus::Failed) {
+                    it.status = ItemStatus::Waiting;
+                    it.checked = true;
+                    it.message.clear();
+                    self.loader.request(it.path.clone());
                 }
             }
             "remove" => self.items.retain(|i| !i.selected),
@@ -1204,7 +1236,8 @@ impl FotoApp {
         if ui.button(t("Status zurücksetzen", "Reset status")).clicked() {
             ui.close();
             for it in &mut self.items {
-                if it.status != ItemStatus::Failed {
+                if it.status != ItemStatus::Failed || it.px.0 > 0 {
+                    it.checked |= it.status == ItemStatus::Failed;
                     it.status = ItemStatus::Waiting;
                     it.message.clear();
                 }
@@ -1612,14 +1645,25 @@ fn civil(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// Open a folder in Explorer, or a file with its usual program.
-pub fn open_path(dir: &Path) {
+/// Open a folder in Explorer, or a file with its usual program. The path goes to Windows as it
+/// is: no command line is built, and no program is looked for in the current folder.
+pub fn open_path(path: &Path) -> bool {
+    if !crate::outside::allowed() {
+        return false;
+    }
     #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    {
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::{HSTRING, PCWSTR, w};
+        let verb = if path.is_dir() { w!("explore") } else { w!("open") };
+        let r = unsafe { ShellExecuteW(None, verb, &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+        r.0 as usize > 32
+    }
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(dir).spawn();
+    return std::process::Command::new("/usr/bin/open").arg("--").arg(path).spawn().is_ok();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    return std::process::Command::new("xdg-open").arg(path).spawn().is_ok();
 }
 
 /// Name of a preset in the current language.

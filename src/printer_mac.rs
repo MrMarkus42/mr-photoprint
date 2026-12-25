@@ -140,6 +140,60 @@ fn id16(name: &str) -> i16 {
     ((h ^ (h >> 16)) & 0x7fff) as i16
 }
 
+/// Many printers only give the technical name of a paper, a paper type or a source. The usual ones
+/// get a readable name; whatever a printer names itself (e.g. "Epson Premium Glossy") is kept.
+fn paper_name(w: i32, h: i32) -> String {
+    const KNOWN: [(i32, i32, &str); 13] = [
+        (8_900, 12_700, "9 × 13 cm"),
+        (10_160, 15_240, "10 × 15 cm (4 × 6 in)"),
+        (12_700, 17_780, "13 × 18 cm (5 × 7 in)"),
+        (20_320, 25_400, "20 × 25 cm (8 × 10 in)"),
+        (10_500, 14_800, "A6"),
+        (14_800, 21_000, "A5"),
+        (21_000, 29_700, "A4"),
+        (29_700, 42_000, "A3"),
+        (32_900, 48_300, "A3+"),
+        (21_590, 27_940, "Letter"),
+        (21_590, 35_560, "Legal"),
+        (11_000, 22_000, "DL"),
+        (10_477, 24_130, "Envelope #10"),
+    ];
+    let near = |a: i32, b: i32| (a - b).abs() <= 60;
+    let (s, l) = (w.min(h), w.max(h));
+    match KNOWN.iter().find(|k| near(k.0, s) && near(k.1, l)) {
+        Some(k) => k.2.to_string(),
+        None => format!("{:.0} × {:.0} mm", w as f32 / 100.0, h as f32 / 100.0),
+    }
+}
+
+fn keyword_name(k: &str) -> String {
+    let known = match k {
+        "auto" => t("Automatisch", "Automatic"),
+        "stationery" => t("Normalpapier", "Plain paper"),
+        "stationery-inkjet" => t("Inkjet-Papier", "Inkjet paper"),
+        "stationery-coated" => t("Beschichtetes Papier", "Coated paper"),
+        "stationery-letterhead" => t("Briefpapier", "Letterhead"),
+        "photographic" => t("Fotopapier", "Photo paper"),
+        "photographic-glossy" => t("Fotopapier glänzend", "Photo paper, glossy"),
+        "photographic-high-gloss" => t("Fotopapier hochglänzend", "Photo paper, high gloss"),
+        "photographic-semi-gloss" => t("Fotopapier seidenglänzend", "Photo paper, semi-gloss"),
+        "photographic-satin" => t("Fotopapier satiniert", "Photo paper, satin"),
+        "photographic-matte" => t("Fotopapier matt", "Photo paper, matte"),
+        "cardstock" => t("Karton", "Card stock"),
+        "envelope" => t("Umschlag", "Envelope"),
+        "labels" => t("Etiketten", "Labels"),
+        "transparency" => t("Folie", "Transparency"),
+        "disc" => t("CD/DVD", "CD/DVD"),
+        "other" => t("Anderes", "Other"),
+        "main" => t("Hauptfach", "Main tray"),
+        "rear" => t("Einzug hinten", "Rear feed"),
+        "photo" => t("Fotofach", "Photo tray"),
+        "manual" | "by-pass-tray" => t("Manueller Einzug", "Manual feed"),
+        _ => return k.replace('-', " "),
+    };
+    known.to_string()
+}
+
 #[derive(Clone, Debug)]
 struct Paper {
     id: i16,
@@ -188,7 +242,9 @@ fn ask(label: &str) -> Printer {
         s.media[127] = 0;
         let borderless = s.bottom == 0 && s.left == 0 && s.right == 0 && s.top == 0;
         let keyword = text(s.media.as_ptr()).unwrap_or_default();
-        let mut name = text(unsafe { cupsLocalizeDestMedia(null_mut(), d, info.0, flags, s) }).unwrap_or_else(|| keyword.clone());
+        let mut name = text(unsafe { cupsLocalizeDestMedia(null_mut(), d, info.0, flags, s) })
+            .filter(|n| *n != keyword && !n.contains('_'))
+            .unwrap_or_else(|| paper_name(s.width, s.length));
         if borderless && !is_borderless_name(&name) {
             name.push_str(t(" (randlos)", " (borderless)"));
         }
@@ -223,7 +279,7 @@ fn ask(label: &str) -> Printer {
             (0..n)
                 .filter_map(|i| text(ippGetString(a, i, null_mut())))
                 .map(|k| {
-                    let shown = text(cupsLocalizeDestValue(null_mut(), d, info.0, option.as_ptr(), c(&k).as_ptr())).unwrap_or_else(|| k.clone());
+                    let shown = text(cupsLocalizeDestValue(null_mut(), d, info.0, option.as_ptr(), c(&k).as_ptr())).filter(|s| *s != k).unwrap_or_else(|| keyword_name(&k));
                     (k, shown)
                 })
                 .collect::<Vec<_>>()
@@ -508,6 +564,15 @@ mod tests {
             "{media-size={x-dimension=10160 y-dimension=15240} media-bottom-margin=0 media-left-margin=0 media-right-margin=0 media-top-margin=0 media-source=rear media-type=photographic-glossy}"
         );
         assert!(!media_col(&p, Some("x} evil=1"), None).contains("evil"), "odd names from a printer are left out");
+    }
+
+    #[test]
+    fn technical_names_become_readable() {
+        assert_eq!(paper_name(10_160, 15_240), "10 × 15 cm (4 × 6 in)");
+        assert_eq!(paper_name(29_700, 21_000), "A4", "either way round");
+        assert_eq!(paper_name(10_000, 20_000), "100 × 200 mm");
+        assert_eq!(keyword_name("photographic-glossy"), "Fotopapier glänzend");
+        assert_eq!(keyword_name("com.example-pearl"), "com.example pearl");
     }
 
     #[test]

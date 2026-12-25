@@ -20,7 +20,6 @@ dirs = "7.0.0"
 # the DirectX 12 backend (below) instead of Vulkan, OpenGL and Metal as well. Keeps the .exe small.
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wgpu_no_default_features"] }
 egui = "0.37"
-egui_extras = { version = "0.37.0", features = ["image"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "bmp", "webp", "gif", "ico", "tga", "pnm", "qoi"] }
 # Colour management; already part of the program through `image`.
 moxcms = "0.8"

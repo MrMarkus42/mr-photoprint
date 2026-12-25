@@ -6,7 +6,7 @@
   1. Downloads all files of the draft release v<Version>.
   2. Checks the checksums and GitHub's build attestation (the files were built by this
      repository's release workflow from the tagged commit - not uploaded by someone else).
-  3. Signs both files with the secret key on THIS PC (minisign asks for the password). The
+  3. Signs the installer, both ZIPs and the DMG with the secret key on THIS PC (minisign asks for the password). The
      trusted comment names file kind and version, so a signature can't be reused for another file.
   4. Checks the signatures with keys\update-key.pub (the key compiled into the program).
   5. Uploads the .minisig files and - after asking - publishes the release.
@@ -28,6 +28,15 @@ if ((Get-Content $pub -Raw) -match 'NOT-CONFIGURED') { throw 'keys\update-key.pu
 
 $setup = "MrPhotoPrint-Setup-$Version.exe"
 $zip = "MrPhotoPrint-$Version-portable.zip"
+$mac = "MrPhotoPrint-$Version-macos-arm64.zip"
+$dmg = "MrPhotoPrint-$Version-macos-arm64.dmg"
+# File -> what the signature calls it. The program only accepts exactly this text.
+$sign = [ordered]@{
+    $setup = "mr-photoprint-setup $Version"
+    $zip   = "mr-photoprint-portable $Version"
+    $mac   = "mr-photoprint-macos $Version"
+    $dmg   = "mr-photoprint-dmg $Version"
+}
 $work = Join-Path $env:TEMP "mr-photoprint-sign-$Version"
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $work | Out-Null
@@ -47,22 +56,24 @@ foreach ($line in Get-Content (Join-Path $work 'SHA256SUMS.txt')) {
 }
 
 Write-Host 'Checking build attestation ...' -ForegroundColor Cyan
-foreach ($f in $setup, $zip) {
+foreach ($f in $sign.Keys) {
     gh attestation verify (Join-Path $work $f) --repo $repo
     if ($LASTEXITCODE -ne 0) { throw "no valid build attestation for $f - do NOT sign it" }
 }
 
 Write-Host 'Signing (minisign asks for your key password) ...' -ForegroundColor Cyan
-minisign -S -s $sec -m (Join-Path $work $setup) -t "mr-photoprint-setup $Version"
-if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
-minisign -S -s $sec -m (Join-Path $work $zip) -t "mr-photoprint-portable $Version"
-if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
-foreach ($f in $setup, $zip) {
+# minisign signs several files in one go only with one comment, so it asks once per file.
+foreach ($f in $sign.Keys) {
+    Write-Host "  $f"
+    minisign -S -s $sec -m (Join-Path $work $f) -t $sign[$f]
+    if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
+}
+foreach ($f in $sign.Keys) {
     minisign -V -p $pub -m (Join-Path $work $f)
     if ($LASTEXITCODE -ne 0) { throw "signature check failed for $f - is keys\update-key.pub the matching public key?" }
 }
 
-gh release upload $tag --repo $repo --clobber (Join-Path $work "$setup.minisig") (Join-Path $work "$zip.minisig")
+gh release upload $tag --repo $repo --clobber ($sign.Keys | ForEach-Object { Join-Path $work "$_.minisig" })
 if ($LASTEXITCODE -ne 0) { throw 'upload failed' }
 Write-Host "Signed and uploaded. Draft: https://github.com/$repo/releases/tag/$tag" -ForegroundColor Green
 $a = Read-Host 'Publish the release now? (yes/no)'

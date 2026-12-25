@@ -31,15 +31,16 @@ Builds made before the key existed contain a placeholder and never install updat
    git tag v1.1.0
    git push origin main v1.1.0
    ```
-3. The **Release** workflow tests, builds the installer, the portable ZIP, `SHA256SUMS.txt` and the
-   licence list, attests the build and creates a **draft** release. Drafts are invisible to the
+3. The **Release** workflow first runs all checks (`ci.yml`), then builds the installer, the portable
+   ZIP, the Mac program (DMG and ZIP), the parts lists (SBOM), `SHA256SUMS.txt` and the licence list, attests the build and creates a **draft** release. Drafts are invisible to the
    program's updater.
 4. Sign and publish:
    ```powershell
    .\tools\sign-release.ps1 1.1.0
    ```
    The script shows the tagged commit, checks the checksums and GitHub's build attestation, signs
-   both files (trusted comment `mr-photoprint-setup 1.1.0` / `mr-photoprint-portable 1.1.0`),
+   all four downloads (trusted comments `mr-photoprint-setup`, `-portable`, `-macos` and `-dmg` with the
+   version; minisign asks for the password once per file),
    verifies the signatures with `keys\update-key.pub`, uploads the `.minisig` files and – after
    asking – publishes the release.
 
@@ -48,7 +49,7 @@ Builds made before the key existed contain a placeholder and never install updat
 * Only the release marked *latest*, not a draft or pre-release, with a higher version number.
 * Only files from `https://github.com/MrMarkus42/mr-photoprint/releases/download/…`.
 * The installer's minisign signature against the compiled-in public key (pre-hashed Ed25519).
-* The signature's trusted comment must be exactly `mr-photoprint-setup <version of the release>`.
+* The signature's trusted comment must be exactly `mr-photoprint-setup <version of the release>`, on a Mac `mr-photoprint-macos <version>`.
 * The installer is held open (no writing or deleting allowed for others) from the final check
   until Windows has started it.
 

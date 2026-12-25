@@ -3,6 +3,24 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [SemVer](https://semver.org).
 
+## [1.1.0] (in preparation / in Vorbereitung)
+
+### English
+- New: Mr. PhotoPrint for Macs with Apple silicon (macOS 12 or newer), with borderless printing, paper
+  types, HEIC and signed updates.
+- True colours: the colour profile of a photo is used (iPhone photos: Display P3). Until now such
+  photos could print duller than they are.
+- Exported JPEG files carry their resolution and colour space, so photo services print them in the
+  right size.
+
+### Deutsch
+- Neu: Mr. PhotoPrint für Macs mit Apple-Chip (macOS 12 oder neuer), mit Randlos-Druck, Papierarten,
+  HEIC und signierten Updates.
+- Echte Farben: Das Farbprofil eines Fotos wird beachtet (iPhone-Fotos: Display P3). Bisher konnten
+  solche Fotos blasser drucken, als sie sind.
+- Exportierte JPEG-Dateien enthalten Auflösung und Farbraum, damit Fotodienste sie in der richtigen Größe
+  drucken.
+
 ## [1.0.2] (2026-12-25)
 
 ### English

@@ -9,6 +9,7 @@
 [![CI](https://github.com/MrMarkus42/mr-photoprint/actions/workflows/ci.yml/badge.svg)](https://github.com/MrMarkus42/mr-photoprint/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/MrMarkus42/mr-photoprint?label=download&color=6d5dfc)](https://github.com/MrMarkus42/mr-photoprint/releases/latest)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+![macOS 12+](https://img.shields.io/badge/macOS-12%2B%20Apple%20silicon-000000)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 ![Made with Rust](https://img.shields.io/badge/made%20with-Rust-dea584)
 
@@ -33,6 +34,7 @@ done. Every photo is turned, scaled and cropped to the paper automatically.
 | ⚡ **Presets** | 10×15 and 13×18 borderless, A4 whole photo, 4 on A4, contact sheet – one click. |
 | 🌄 **True borderless** | Switches your printer's driver into borderless mode automatically (Epson borderless feed, Canon/HP borderless sizes), with 1 mm bleed. |
 | 🧻 **Paper type** | Pick your photo paper straight from the driver's list – that's what makes photo printers print slow and fine. |
+| 🎨 **True colours** | Reads the colour profile of a photo (iPhone: Display P3), so prints don't come out dull. |
 | 🧩 **Several per sheet** | 2, 4, 6, 9, 12 or any grid, with gaps, frames and cut marks. |
 | 👀 **Live preview** | See every sheet before printing; drag a photo to move its crop. |
 | 🔍 **Sharpness check** | Warns when a photo would print below 150 dpi. |
@@ -60,7 +62,12 @@ Prefer no installation? Take **`MrPhotoPrint-x.y.z-portable.zip`**, unzip, doubl
 > comes with checksums, a [minisign](https://jedisct1.github.io/minisign/) signature and a GitHub
 > build attestation – see [how to verify a download](SECURITY.md#verifying-downloads).
 
-**Requirements:** Windows 10 or 11 (64-bit). For HEIC photos install the free *HEIF Image
+**Mac with Apple silicon (M1 or newer):** get **`MrPhotoPrint-x.y.z-macos-arm64.dmg`**, open it and drag
+*Mr. PhotoPrint* into *Applications*. The first start has to be allowed once, see the
+[user guide](docs/USER-GUIDE.md#installing-on-a-mac).
+
+**Requirements:** Windows 10 or 11 (64-bit), or macOS 12 or newer on Apple silicon. For HEIC photos on
+Windows install the free *HEIF Image
 Extensions* and *HEVC Video Extensions* from the Microsoft Store.
 
 ## How it works

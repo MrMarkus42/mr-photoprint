@@ -3,6 +3,7 @@
 [English version](USER-GUIDE.md)
 
 - [Installieren](#installieren)
+- [Auf dem Mac installieren](#auf-dem-mac-installieren)
 - [In vier Schritten zum Foto](#in-vier-schritten-zum-foto)
 - [Vorlagen](#vorlagen)
 - [Fotos einpassen](#fotos-einpassen)
@@ -33,6 +34,24 @@ Die portable Version meldet neue Versionen, installiert sie aber nicht selbst.
 
 **Deinstallieren:** Windows-Einstellungen → Apps → Mr. PhotoPrint → Deinstallieren. Ihre
 Einstellungen bleiben unter `%APPDATA%\Mr. PhotoPrint` erhalten und können dort gelöscht werden.
+
+## Auf dem Mac installieren
+
+Für Macs mit Apple-Chip (M1 oder neuer) und macOS 12 oder neuer.
+
+1. `MrPhotoPrint-…-macos-arm64.dmg` laden, öffnen und **Mr. PhotoPrint** in den Ordner **Programme**
+   ziehen.
+2. Starten. macOS meldet, dass Apple das Programm nicht überprüfen konnte, weil es keine
+   kostenpflichtige Apple-Signatur hat. Auf **Fertig** klicken.
+3. **Systemeinstellungen → Datenschutz & Sicherheit** öffnen, nach unten blättern und **Dennoch
+   öffnen** wählen. Das ist nur einmal nötig, spätere Updates starten ohne.
+
+Updates ersetzen das Programm von selbst, wenn es im Ordner **Programme** liegt und Sie dort schreiben
+dürfen.
+
+Unterschiede zu Windows: Das Zahnrad öffnet die Druckereinstellungen von macOS, denn ein
+Treiber-Fenster gibt es dort nicht. Papier, Randlos, Papierart, Quelle und Qualität wählen Sie direkt im
+Programm. Gedruckt wird über CUPS, das Drucksystem von macOS. Statt **Strg** gilt **Cmd**.
 
 ## In vier Schritten zum Foto
 

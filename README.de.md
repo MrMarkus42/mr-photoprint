@@ -9,6 +9,7 @@
 [![CI](https://github.com/MrMarkus42/mr-photoprint/actions/workflows/ci.yml/badge.svg)](https://github.com/MrMarkus42/mr-photoprint/actions/workflows/ci.yml)
 [![Neueste Version](https://img.shields.io/github/v/release/MrMarkus42/mr-photoprint?label=download&color=6d5dfc)](https://github.com/MrMarkus42/mr-photoprint/releases/latest)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+![macOS 12+](https://img.shields.io/badge/macOS-12%2B%20Apple--Chip-000000)
 [![Lizenz: MIT OR Apache-2.0](https://img.shields.io/badge/Lizenz-MIT%20OR%20Apache--2.0-blue)](#lizenz)
 ![Made with Rust](https://img.shields.io/badge/made%20with-Rust-dea584)
 
@@ -33,6 +34,7 @@ Foto wird automatisch gedreht, skaliert und passend zugeschnitten.
 | ⚡ **Vorlagen** | 10×15 und 13×18 randlos, A4 ganzes Foto, 4 auf A4, Kontaktbogen – ein Klick. |
 | 🌄 **Wirklich randlos** | Schaltet den Druckertreiber automatisch in den Randlos-Modus (Epson-Randloseinzug, Canon/HP-Randlosformate), mit 1 mm Überstand. |
 | 🧻 **Papierart** | Fotopapier direkt aus der Liste des Treibers wählen – erst damit drucken Fotodrucker langsam und fein. |
+| 🎨 **Echte Farben** | Beachtet das Farbprofil der Fotos (iPhone: Display P3), damit Drucke nicht blass werden. |
 | 🧩 **Mehrere pro Blatt** | 2, 4, 6, 9, 12 oder ein beliebiges Raster, mit Abstand, Rahmen und Schnittmarken. |
 | 👀 **Live-Vorschau** | Jedes Blatt vor dem Druck sehen; Bildausschnitt mit der Maus verschieben. |
 | 🔍 **Schärfe-Check** | Warnt, wenn ein Foto mit weniger als 150 dpi gedruckt würde. |
@@ -61,7 +63,12 @@ doppelklicken.
 > [minisign](https://jedisct1.github.io/minisign/)-Signatur und einen GitHub-Herkunftsnachweis –
 > siehe [Downloads prüfen](SECURITY.md#downloads-prüfen).
 
-**Voraussetzungen:** Windows 10 oder 11 (64 Bit). Für HEIC-Fotos die kostenlosen
+**Mac mit Apple-Chip (M1 oder neuer):** **`MrPhotoPrint-x.y.z-macos-arm64.dmg`** laden, öffnen und
+*Mr. PhotoPrint* in den Ordner *Programme* ziehen. Der erste Start muss einmal erlaubt werden, siehe
+[Anleitung](docs/ANLEITUNG.md#auf-dem-mac-installieren).
+
+**Voraussetzungen:** Windows 10 oder 11 (64 Bit) oder macOS 12 oder neuer mit Apple-Chip. Für HEIC-Fotos
+unter Windows die kostenlosen
 *HEIF-Bilderweiterungen* und *HEVC-Videoerweiterungen* aus dem Microsoft Store installieren.
 
 ## So geht's

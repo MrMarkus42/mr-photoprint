@@ -4,7 +4,7 @@ Thanks for helping! Bug reports, ideas and pull requests are welcome – in Engl
 
 ## Building
 
-You need Windows 10/11 and a current stable [Rust](https://rustup.rs) toolchain (MSVC).
+You need Windows 10/11 or macOS on Apple silicon, and a current stable [Rust](https://rustup.rs) toolchain (MSVC).
 
 ```powershell
 git clone https://github.com/MrMarkus42/mr-photoprint
@@ -33,6 +33,9 @@ Useful switches: `MrPhotoPrint.exe --lang en|de` (language), `--size 1280x800` (
 | `src/printer.rs` | Printers, papers, the print job (Windows GDI), JPEG export |
 | `src/model.rs` | Settings and their limits |
 | `src/update.rs`, `src/update_ui.rs` | Signed updates from GitHub |
+| `src/printer_mac.rs`, `src/pdf.rs`, `src/mac.rs` | macOS: printing through CUPS, the pages sent to it, HEIC and RAW |
+| `src/colour.rs` | Colour profiles to sRGB |
+| `src/outside.rs` | One switch that keeps tests from printing or going online |
 | `src/i18n.rs` | German/English |
 | `src/log.rs` | Local log file |
 | `src/theme.rs`, `src/widgets.rs`, `src/icons.rs`, `src/logo.rs` | Look and feel |

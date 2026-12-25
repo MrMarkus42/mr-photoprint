@@ -63,7 +63,7 @@ jobs:
       - name: Program, DMG and ZIP
         run: |
           cargo build --release --locked
-          tools/bundle-mac.sh
+          bash tools/bundle-mac.sh
       - name: The program starts and draws its window
         run: |
           perl -e 'alarm 90; exec @ARGV' target/release/MrPhotoPrint --screenshot dist/start.png --lang de

@@ -32,7 +32,7 @@ jobs:
           cargo install cargo-cyclonedx --version 0.5.10 --locked
           mkdir -p dist
           cargo about generate --locked --target aarch64-apple-darwin -o dist/THIRD_PARTY_LICENSES.html about.hbs
-          tools/bundle-mac.sh
+          bash tools/bundle-mac.sh
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           cargo cyclonedx --format json --target aarch64-apple-darwin --override-filename sbom
           mv sbom.json "dist/MrPhotoPrint-$version-macos-sbom.json"

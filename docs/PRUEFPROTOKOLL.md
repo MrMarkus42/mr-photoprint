@@ -1,14 +1,17 @@
 # Prüfprotokoll
 
-## 1.0.2 (in Vorbereitung)
+## 1.0.2 (25.12.2026)
+
+Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51753551682. Der Release-Ablauf
+wiederholt alle Prüfungen für das Tag.
 
 | Prüfung | Womit | Ergebnis |
 |---|---|---|
-| Tests, auch mit kaputten und manipulierten Dateien | `cargo test` (GitHub, Windows) | siehe CI-Lauf des Release-Tags |
-| Codeanalyse | CodeQL (Rust, Actions), clippy | siehe CI-Lauf |
-| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec) | siehe CI-Lauf |
-| Alter neuer Bibliotheken (mindestens 14 Tage) | `tools/check-crate-age.sh` | siehe CI-Lauf |
-| Geheimnisse in der ganzen Historie | gitleaks | siehe CI-Lauf |
+| Tests, auch mit kaputten und manipulierten Dateien | `cargo test` (GitHub, Windows) | bestanden (87 Tests) |
+| Codeanalyse | CodeQL (Rust, Actions), clippy | keine Funde. Ein Hinweis auf eine Testausgabe wurde behoben |
+| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec) | keine offenen Meldungen |
+| Alter neuer Bibliotheken (mindestens 14 Tage) | `tools/check-crate-age.sh` | eingehalten |
+| Geheimnisse in der ganzen Historie | gitleaks | keine gefunden |
 
 Bewertung der Meldungen zu den Bibliotheken von 1.0.1 (Abgleich mit OSV am 25.12.2026):
 

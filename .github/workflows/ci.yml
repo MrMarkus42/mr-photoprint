@@ -58,8 +58,6 @@ jobs:
             [ -f "$f" ] || continue
             tail -n +2 "$f" | jq -r '.termination, .asi, (.usedImages as $i | .threads[] | select(.triggered) | .frames[:25][] | "\($i[.imageIndex].name)  \(.symbol)")'
           done
-      - name: Print into a simulated printer
-        run: bash tools/test-fake-printer.sh
       - name: Code check (clippy, bugs and suspicious code)
         run: cargo clippy --locked --all-targets -- -A clippy::all -D clippy::correctness -D clippy::suspicious
       - name: Program, DMG and ZIP
@@ -70,6 +68,8 @@ jobs:
         run: |
           perl -e 'alarm 90; exec @ARGV' target/release/MrPhotoPrint --screenshot dist/start.png --lang de
           test -s dist/start.png
+      - name: Print into a simulated printer
+        run: bash tools/test-fake-printer.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

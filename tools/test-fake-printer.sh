@@ -4,10 +4,10 @@
 set -euo pipefail
 [ -n "${GITHUB_ACTIONS:-}" ] || { echo "Only meant for GitHub Actions: it adds a printer."; exit 1; }
 dir=$(mktemp -d)
-ippeveprinter -v -v -P tools/fake-photo-printer.ppd -p 8631 -k -d "$dir" -r off -f application/pdf,image/urf,image/pwg-raster,image/jpeg "Fake Photo Printer" > "$dir/printer.log" 2>&1 &
+ippeveprinter -v -v -P tools/fake-photo-printer.ppd -p 8631 -k -d "$dir" -r off "Fake Photo Printer" > "$dir/printer.log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; tail -40 "$dir/printer.log"; ls -l "$dir"' EXIT
-sleep 3
+for _ in $(seq 1 20); do nc -z localhost 8631 && break; sleep 0.5; done
 sudo lpadmin -p Fake_Photo -E -v ipp://localhost:8631/ipp/print -m everywhere -D "Fake Photo"
 lpstat -p Fake_Photo -l || true
 ipptool -tv ipp://localhost:8631/ipp/print get-printer-attributes.test 2>/dev/null | grep -E "media-(supported|default|type-supported|source-supported|col-database)" | cut -c1-1500 || true

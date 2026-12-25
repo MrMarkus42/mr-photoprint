@@ -31,3 +31,6 @@ Dazu wgpu 30.0.2: behebt einen Zugriff auf freigegebenen Speicher beim Ausfall d
 Offene Punkte:
 - Das Programm ist nicht mit einem Herausgeber-Zertifikat signiert (SmartScreen-Hinweis).
 - Fotos werden im Programm selbst dekodiert, nicht in einem eigenen Prozess mit weniger Rechten.
+
+Nach der Veröffentlichung am 25.12.2026 geprüft: Prüfsummen aller Dateien stimmen, beide Signaturen
+sind mit dem Schlüssel im Programm gültig, `latest` zeigt auf v1.0.2.

@@ -19,6 +19,10 @@ Bewertung der Meldungen zu den Bibliotheken von 1.0.1 (Abgleich mit OSV am 25.12
 | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | nur in Tests, nicht im Programm | 5.1.0 |
 | RUSTSEC-2026-0370, 0371, 0372 | zvariant, zbus_names | nur unter Linux verwendet, nicht im ausgelieferten Programm | keine nötig |
 
+Von den Herausgebern zurückgezogene Versionen (gefunden von cargo-deny): serde 1.0.229 und
+pin-project-lite 0.2.17. Geprüft: gleicher Herausgeber, gleicher Stand wie im öffentlichen Quellcode,
+ersetzt wegen kleiner Fehler. Aktualisiert auf serde 1.0.230 und pin-project-lite 0.2.19.
+
 Dazu wgpu 30.0.2: behebt einen Zugriff auf freigegebenen Speicher beim Ausfall der Grafikkarte.
 
 Offene Punkte:

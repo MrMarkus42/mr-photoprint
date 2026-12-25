@@ -1,5 +1,32 @@
 # Prüfprotokoll
 
+## 1.1.0 (25.12.2026)
+
+Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51781310316. Der Release-Ablauf
+wiederholt alle Prüfungen für das Tag, außer dem Test von Hand.
+
+| Prüfung | Womit | Ergebnis |
+|---|---|---|
+| Tests, auch mit kaputten und manipulierten Dateien | `cargo test` (GitHub, Windows und macOS auf Apple-Chip) | bestanden |
+| Programmstart auf dem Mac | Bildschirmfoto des Fensters | in Ordnung |
+| Randloser Druck auf dem Mac | simulierter Drucker (`tools/test-fake-printer.sh`) | Seite angekommen |
+| Test von Hand | DMG auf einem Mac mit M3 | bestanden |
+| Codeanalyse | CodeQL (Rust, Actions), clippy | keine Funde |
+| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec), GitHub-Meldungen | keine offenen Meldungen |
+| Alter neuer Bibliotheken (mindestens 14 Tage) | `tools/check-crate-age.sh` | eingehalten |
+| Geheimnisse in der ganzen Historie | gitleaks | keine gefunden |
+
+Verfügbare Updates der Bibliotheken wurden angesehen und zurückgestellt: egui 0.38, wgpu 31 und
+windows 0.101 sind größere Umstellungen, minisign-verify 0.3.2 ergänzt nur ein weiteres
+Signaturverfahren. Keine davon behebt eine gemeldete Schwachstelle.
+
+Offene Punkte:
+- Das Mac-Programm ist nicht bei Apple beglaubigt: Beim ersten Start ist eine Freigabe in den
+  Systemeinstellungen nötig.
+- Das automatische Update auf dem Mac ist nur durch Tests geprüft. In der Praxis geht das erst mit
+  der nächsten Version.
+- Die offenen Punkte von 1.0.2 gelten weiter.
+
 ## 1.0.2 (25.12.2026)
 
 Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51753551682. Der Release-Ablauf

@@ -3,7 +3,7 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [SemVer](https://semver.org).
 
-## [1.1.0] (in preparation / in Vorbereitung)
+## [1.1.0] (2026-12-25)
 
 ### English
 - New: Mr. PhotoPrint for Macs with Apple silicon (macOS 12 or newer), with borderless printing, paper

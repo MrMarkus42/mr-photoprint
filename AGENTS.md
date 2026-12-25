@@ -1,6 +1,6 @@
 # Arbeitsregeln für dieses Projekt
 
-- **Zweck:** viele Fotos auf einmal passend aufs Papier drucken (Windows, macOS in Vorbereitung).
+- **Zweck:** viele Fotos auf einmal passend aufs Papier drucken (Windows und macOS).
 - **Basisprojekt:** keins, eigener Code.
 - **Verteilung:** GitHub Releases, mit minisign signiert.
 - **Pflichtdateien:** `README.md`; Entscheidungen und Änderungen in `CHANGELOG.md`;

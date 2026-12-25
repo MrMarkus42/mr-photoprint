@@ -271,7 +271,7 @@ fn live_real_minisign_signature() {
     let mut bad = data.clone();
     bad[data.len() / 2] ^= 1;
     assert!(pk.verify(&bad, &s, false).is_err(), "one changed bit is caught");
-    println!("{} ({} bytes) verified: {}", zip.name, data.len(), s.trusted_comment());
+    println!("{} ({} bytes) verified", zip.name, data.len());
 }
 
 #[test]

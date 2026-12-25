@@ -120,7 +120,7 @@ struct Info(*mut c_void);
 impl Info {
     fn get(d: *mut CupsDest) -> Option<Info> {
         let p = unsafe { cupsCopyDestInfo(null_mut(), d) };
-        (!p.is_null()).then_some(Info(p))
+        (!p.is_null()).then(|| Info(p))
     }
 }
 

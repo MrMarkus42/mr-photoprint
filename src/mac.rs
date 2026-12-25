@@ -58,7 +58,8 @@ struct Owned(Ref);
 
 impl Owned {
     fn new(r: Ref) -> Option<Owned> {
-        (!r.is_null()).then_some(Owned(r))
+        // `then`, not `then_some`: that would build (and release) an Owned even for null.
+        (!r.is_null()).then(|| Owned(r))
     }
 }
 

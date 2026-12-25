@@ -4,7 +4,8 @@
 set -euo pipefail
 [ -n "${GITHUB_ACTIONS:-}" ] || { echo "Only meant for GitHub Actions: it adds a printer."; exit 1; }
 dir=$(mktemp -d)
-ippeveprinter -v -v -P tools/fake-photo-printer.ppd -p 8631 -k -d "$dir" -r off "Fake Photo Printer" > "$dir/printer.log" 2>&1 &
+# -c: macOS lacks the helper that -P uses by default; the page only has to arrive.
+ippeveprinter -v -v -c /usr/bin/true -P tools/fake-photo-printer.ppd -p 8631 -k -d "$dir" -r off "Fake Photo Printer" > "$dir/printer.log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; tail -40 "$dir/printer.log"; ls -l "$dir"' EXIT
 for _ in $(seq 1 20); do nc -z localhost 8631 && break; sleep 0.5; done

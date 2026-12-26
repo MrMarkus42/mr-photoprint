@@ -27,6 +27,9 @@ Offene Punkte:
   der nächsten Version.
 - Die offenen Punkte von 1.0.2 gelten weiter.
 
+Nach der Veröffentlichung am 26.12.2026 geprüft: Prüfsummen aller Dateien stimmen, alle vier
+Signaturen sind mit dem Schlüssel im Programm gültig, `latest` zeigt auf v1.1.0.
+
 ## 1.0.2 (25.12.2026)
 
 Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51753551682. Der Release-Ablauf

@@ -115,6 +115,9 @@ jobs:
         run: |
           perl -e 'alarm 90; exec @ARGV' target/release/MrPhotoPrint --screenshot dist/start.png --lang de
           test -s dist/start.png
+          mkdir samples && target/release/MrPhotoPrint --write-logo 900 samples/Logo.png
+          perl -e 'alarm 90; exec @ARGV' target/release/MrPhotoPrint --screenshot dist/picture.png --lang de --demo-text --settings picture samples
+          test -s dist/picture.png
       - name: Print into a simulated printer
         run: bash tools/test-fake-printer.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

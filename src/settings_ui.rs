@@ -894,8 +894,14 @@ fn draw_caption(pnt: &egui::Painter, cap: &Caption, text: String, seen: &layout:
                 .with_angle_and_anchor((turn as f32).to_radians(), Align2::CENTER_CENTER),
         );
     };
-    for d in caption::halo_steps() {
-        put(at + d * size * caption::HALO, cap.color.halo().gamma_multiply(0.15));
+    // Tiny letters in the preview would drown in their own shadow. All steps on top of each other
+    // give the strength of the print.
+    if size >= 10.0 {
+        let n = caption::halo_steps().count() as f32;
+        let strength = 1.0 - (1.0 - caption::HALO_ALPHA).powf(1.0 / n);
+        for d in caption::halo_steps() {
+            put(at + d * size * caption::HALO, cap.color.halo().gamma_multiply(strength));
+        }
     }
     put(at, cap.color.ink());
 }

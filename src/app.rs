@@ -1412,6 +1412,10 @@ impl FotoApp {
             let bottom_h = 112.0 + 22.0 * self.setup_warnings as f32;
             let preview_min = (total_h * 0.32).clamp(140.0, 280.0);
             let controls_max = (total_h - bottom_h - preview_min - 18.0).max(96.0);
+            // In a short window the bar shows that there is more below.
+            let bar = &mut ui.spacing_mut().scroll;
+            bar.floating_width = 5.0;
+            bar.dormant_handle_opacity = 0.7;
             egui::ScrollArea::vertical().id_salt("setup_controls").max_height(controls_max).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("Druck-Setup", "Print setup")).font(bold(18.0)).color(c.text));

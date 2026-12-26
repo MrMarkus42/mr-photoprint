@@ -216,3 +216,16 @@ fn atomic_write_replaces_and_leaves_no_temp_file() {
     assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no .tmp left behind");
     assert!(write_atomic(&d.join("missing").join("x.json"), b"x").is_err());
 }
+
+#[test]
+fn picture_and_text_settings_are_limited_and_kept() {
+    let old: JobSettings = serde_json::from_str(r#"{"photo":{"zoom":50}}"#).unwrap();
+    assert!(old.photo.look.neutral(), "files of older versions: nothing switched on");
+    assert_eq!(old.photo.caption.kind, crate::caption::CaptionKind::Off);
+    let text = r#"{"photo":{"look":{"auto":true,"brightness":-5000,"saturation":30},"caption":{"kind":"Text","text":"a\u0000b\nc","corner":"TopLeft"}}}"#;
+    let j = JobSettings::from_untrusted_json(text).unwrap();
+    assert_eq!((j.photo.look.auto, j.photo.look.brightness, j.photo.look.contrast, j.photo.look.saturation), (true, -100, 0, 30));
+    assert_eq!((j.photo.caption.text.as_str(), j.photo.caption.corner), ("abc", crate::caption::Corner::TopLeft));
+    let again: JobSettings = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+    assert_eq!(again, j);
+}

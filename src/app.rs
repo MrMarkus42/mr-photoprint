@@ -1,10 +1,14 @@
 //! The main window, modern style: a top bar (logo, printer, theme), the photo gallery in the
 //! middle and the print setup with a live sheet preview on the right.
 
+use crate::adjust::{Filter, Levels, Look};
+use crate::caption::CaptionKind;
+use crate::history::History;
 use crate::i18n::{t, ts};
 use crate::icons;
 use crate::layout::{self, PageInfo, Sheet};
 use crate::model::*;
+use crate::presets::{self, Preset};
 use crate::printer::{self, Caps, EXPORT_PRINTER, JobControl, JobEvent};
 use crate::render::{Loaded, Loader};
 use crate::theme::{self, bold, p};
@@ -82,6 +86,7 @@ pub enum Tab {
     Layout,
     Collage,
     Output,
+    Picture,
     Program,
     Help,
     About,
@@ -109,11 +114,41 @@ pub struct Shot {
     pub done: Arc<AtomicBool>,
 }
 
+/// A small picture of a photo, shown with the corrections set for it.
+pub struct Thumb {
+    image: egui::ColorImage,
+    levels: Levels,
+    /// One for the main window, one for the settings window, which may show other corrections.
+    shown: [Option<(Look, egui::TextureHandle)>; 2],
+}
+
+/// Places of `Thumb::shown`.
+pub const MAIN: usize = 0;
+pub const DIALOG: usize = 1;
+
+impl Thumb {
+    pub fn texture(&mut self, ctx: &egui::Context, look: Look, place: usize) -> &egui::TextureHandle {
+        let same = self.shown[MAIN].as_ref().is_some_and(|s| s.0 == look);
+        let slot = &mut self.shown[if same { MAIN } else { place }];
+        if slot.as_ref().is_none_or(|s| s.0 != look) {
+            let image = Filter::new(look, self.levels).map_or_else(|| self.image.clone(), |f| f.preview(&self.image));
+            match slot {
+                Some((shown, tex)) => {
+                    *shown = look;
+                    tex.set(image, egui::TextureOptions::LINEAR);
+                }
+                None => *slot = Some((look, ctx.load_texture("photo", image, egui::TextureOptions::LINEAR))),
+            }
+        }
+        &slot.as_ref().unwrap().1
+    }
+}
+
 pub struct FotoApp {
     pub job: JobSettings,
     pub items: Vec<Item>,
     pub printers: Printers,
-    pub thumbs: HashMap<PathBuf, egui::TextureHandle>,
+    pub thumbs: HashMap<PathBuf, Thumb>,
     pub loader: Loader,
     pub draft: Option<Draft>,
     pub running: Option<Running>,
@@ -140,6 +175,12 @@ pub struct FotoApp {
     pub screenshot_mode: bool,
     /// Warning lines under the print summary in the last frame (they need room at the bottom).
     pub setup_warnings: usize,
+    /// Presets of one's own.
+    pub presets: Vec<Preset>,
+    pub preset_dialog: Option<crate::presets_ui::PresetDialog>,
+    pub history: History,
+    /// Settings changed since they were last written; saved as soon as the mouse is let go.
+    pub unsaved: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
@@ -151,6 +192,7 @@ struct Stored {
     grid: Option<bool>,
     lang: Option<crate::i18n::Lang>,
     updates: crate::update::UpdatePrefs,
+    presets: Vec<Preset>,
     /// Printer settings made in the driver's own dialog (gear icon), per printer, as hex.
     drivers: Vec<(String, String)>,
 }
@@ -158,7 +200,7 @@ struct Stored {
 /// Screenshot mode only: light theme, and a grid of photos per sheet (columns * 10 + rows).
 pub static DEMO_LIGHT: AtomicBool = AtomicBool::new(false);
 pub static DEMO_GRID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-/// Screenshot mode only: open the settings at this tab (1 = general … 7 = about), shown inside the main window.
+/// Screenshot mode only: open the settings at this tab (1 = general … 7 = about, 8 = picture), shown inside the main window.
 pub static DEMO_TAB: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn settings_path() -> Option<PathBuf> {
@@ -227,7 +269,12 @@ impl FotoApp {
             updates.last_check = crate::update::now_secs();
             updater.check(updates.mode != crate::update::UpdateMode::Notify);
         }
+        let presets = presets::sanitize(stored.presets);
         let mut app = Self {
+            history: History::new(&job, &presets),
+            presets,
+            preset_dialog: None,
+            unsaved: false,
             job,
             items: Vec::new(),
             printers,
@@ -261,8 +308,8 @@ impl FotoApp {
         let tab = DEMO_TAB.load(Ordering::Relaxed);
         if screenshot_mode && tab > 0 {
             cc.egui_ctx.set_embed_viewports(true);
-            let tabs = [Tab::General, Tab::Layout, Tab::Collage, Tab::Output, Tab::Program, Tab::Help, Tab::About];
-            app.open_settings_at(Target::Global, tabs[(tab as usize - 1).min(6)]);
+            let tabs = [Tab::General, Tab::Layout, Tab::Collage, Tab::Output, Tab::Program, Tab::Help, Tab::About, Tab::Picture];
+            app.open_settings_at(Target::Global, tabs[(tab as usize - 1).min(tabs.len() - 1)]);
         }
         app.save_settings();
         app
@@ -281,6 +328,7 @@ impl FotoApp {
                 grid: Some(self.grid),
                 lang: self.lang,
                 updates: self.updates.clone(),
+                presets: self.presets.clone(),
                 drivers: self.printers.devmodes.iter().take(MAX_STORED_DRIVERS).map(|(k, v)| (k.clone(), to_hex(v))).collect(),
             };
             if let Ok(s) = serde_json::to_string_pretty(&s) {
@@ -319,18 +367,18 @@ impl FotoApp {
         };
     }
 
-    fn poll(&mut self, ctx: &egui::Context) {
+    fn poll(&mut self) {
         while let Ok(msg) = self.loader.rx.try_recv() {
             match msg {
-                Loaded::Info { path, px, dpi } => {
+                Loaded::Info { path, info } => {
                     for it in self.items.iter_mut().filter(|i| i.path == path) {
-                        it.px = px;
-                        it.dpi = dpi;
+                        it.px = info.px;
+                        it.dpi = info.dpi;
+                        it.taken = info.taken;
                     }
                 }
-                Loaded::Thumb { path, image } => {
-                    let tex = ctx.load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR);
-                    self.thumbs.insert(path, tex);
+                Loaded::Thumb { path, image, levels } => {
+                    self.thumbs.insert(path, Thumb { image, levels, shown: [None, None] });
                 }
                 Loaded::Failed { path, message } => {
                     crate::log::warn(&format!("photo not opened: {message}"));
@@ -338,6 +386,7 @@ impl FotoApp {
                         it.status = ItemStatus::Failed;
                         it.checked = false;
                         it.message = message.clone();
+                        self.history.unticked(it.id);
                     }
                 }
             }
@@ -383,7 +432,9 @@ impl FotoApp {
             }
             let printed = self.items.iter().filter(|i| i.status == ItemStatus::Printed).count();
             if ok && self.job.remove_printed {
+                let gone: Vec<u64> = self.items.iter().filter(|i| i.status == ItemStatus::Printed).map(|i| i.id).collect();
                 self.items.retain(|i| i.status != ItemStatus::Printed);
+                self.history.forget(&gone);
             }
             self.message = if ok {
                 ts(format!("Fertig: {printed} Fotos. {message}"), format!("Done: {printed} photos. {message}"))
@@ -452,6 +503,45 @@ impl FotoApp {
         self.running = Some(Running { rx, ctl, done: 0, total, map: order });
         self.message.clear();
         self.save_settings();
+    }
+
+    /// One step back or forward. A print can't be taken back.
+    fn step(&mut self, back: bool) {
+        self.history.note(&self.job, &self.presets, &self.items);
+        let Some(state) = (if back { self.history.undo() } else { self.history.redo() }) else { return };
+        let items = state.items_with(&self.items);
+        for it in items.iter().filter(|i| i.status != ItemStatus::Failed) {
+            // Taken off the list before it was loaded.
+            if it.px.0 == 0 || !self.thumbs.contains_key(&it.path) {
+                self.loader.request(it.path.clone());
+            }
+        }
+        self.items = items;
+        self.job = state.job.clone();
+        self.presets = state.presets.clone();
+        self.anchor = None;
+        self.message = if back { t("Rückgängig gemacht.", "Undone.") } else { t("Wiederhergestellt.", "Redone.") }.into();
+        self.save_settings();
+    }
+
+    fn undo_keys(&mut self, ctx: &egui::Context) {
+        use egui::{Key, Modifiers};
+        // While a text is being typed, the keys belong to the text field.
+        if self.running.is_some() || self.draft.is_some() || self.preset_dialog.is_some() || self.update_dialog || ctx.text_edit_focused() {
+            return;
+        }
+        let (undo, redo) = ctx.input_mut(|i| {
+            let redo = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y);
+            (i.consume_key(Modifiers::COMMAND, Key::Z), redo)
+        });
+        if undo || redo {
+            self.step(undo);
+        }
+    }
+
+    /// Photos that should carry their date but don't know it.
+    pub fn without_date(&self) -> usize {
+        self.items.iter().filter(|i| i.px.0 > 0 && i.taken.is_none() && i.settings(&self.job).caption.kind == CaptionKind::Date).count()
     }
 
     pub fn selected(&self) -> Vec<usize> {
@@ -537,7 +627,8 @@ impl eframe::App for FotoApp {
             ctx.request_repaint();
         }
         self.auto_zoom(&ctx);
-        self.poll(&ctx);
+        self.poll();
+        self.undo_keys(&ctx);
         self.screenshot(&ctx);
         let c = p();
 
@@ -565,9 +656,20 @@ impl eframe::App for FotoApp {
             .show(ui, |ui| self.gallery(ui));
 
         self.settings_window(&ctx);
+        self.presets_window(&ctx);
         self.update_ui(&ctx);
         if ctx.input(|i| i.key_pressed(egui::Key::F1)) && self.draft.is_none() && self.running.is_none() {
             self.open_settings_at(Target::Global, Tab::Help);
+        }
+        // An action is finished when no mouse button is down and nobody is typing: only then it
+        // becomes a step for undo and is written to disk.
+        let settled = !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused();
+        if settled && self.draft.is_none() && self.running.is_none() && self.history.note(&self.job, &self.presets, &self.items) {
+            ctx.request_repaint();
+        }
+        if self.unsaved && (settled || ctx.input(|i| i.viewport().close_requested())) {
+            self.unsaved = false;
+            self.save_settings();
         }
         if self.shot.is_some() {
             ctx.request_repaint();
@@ -635,9 +737,9 @@ impl FotoApp {
         ui.painter().line_segment([pos2(full.left() - 30.0, full.bottom()), pos2(full.right() + 30.0, full.bottom())], Stroke::new(1.0, c.border));
         let busy = self.running.is_some();
         let wide = full.width() > 1100.0;
-        // Room left for the printer list after logo, title, label and the four icon buttons.
+        // Room left for the printer list after logo, title, label and the six icon buttons.
         let title_w = if wide { 300.0 } else { 170.0 };
-        let combo_w = (full.width() - title_w - 60.0 - 4.0 * 48.0 - 40.0).clamp(150.0, 320.0);
+        let combo_w = (full.width() - title_w - 60.0 - 6.0 * 48.0 - 40.0).clamp(150.0, 320.0);
         ui.horizontal_centered(|ui| {
             let (logo, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
             ui.painter().image(self.logo.id(), logo.expand(3.0), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
@@ -681,6 +783,15 @@ impl FotoApp {
                     && !busy
                 {
                     self.printer_properties();
+                }
+                let mac = cfg!(target_os = "macos");
+                let undo_tip = if mac { t("Rückgängig (Cmd+Z)", "Undo (Cmd+Z)") } else { t("Rückgängig (Strg+Z)", "Undo (Ctrl+Z)") };
+                let redo_tip = if mac { t("Wiederholen (Cmd+Umschalt+Z)", "Redo (Cmd+Shift+Z)") } else { t("Wiederholen (Strg+Y)", "Redo (Ctrl+Y)") };
+                for (back, on, tip) in [(false, self.history.can_redo(), redo_tip), (true, self.history.can_undo(), undo_tip)] {
+                    let hit = ui.add_enabled_ui(on && !busy, |ui| widgets::icon_button(ui, 40.0, tip, |pt, r, col| icons::turn_back(pt, r, col, !back)).clicked()).inner;
+                    if hit {
+                        self.step(back);
+                    }
                 }
                 ui.add_space(4.0);
                 let mut chosen = None;
@@ -828,7 +939,8 @@ impl FotoApp {
             ui.add_space(10.0);
             self.selection_bar(ui);
         }
-        if !busy && self.draft.is_none() {
+        // Not while typing: there these keys belong to the text field.
+        if !busy && self.draft.is_none() && self.preset_dialog.is_none() && !ui.ctx().text_edit_focused() {
             let (del, all, esc) = ui.ctx().input(|i| {
                 (i.key_pressed(egui::Key::Delete), i.modifiers.command && i.key_pressed(egui::Key::A), i.key_pressed(egui::Key::Escape))
             });
@@ -1023,7 +1135,8 @@ impl FotoApp {
                     // thumbnail
                     let tr = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(card_w - 16.0, thumb_h - 8.0));
                     pt.rect_filled(tr, CornerRadius::same(10), c.stage);
-                    if let Some(tex) = self.thumbs.get(&it.path) {
+                    if let Some(thumb) = self.thumbs.get_mut(&it.path) {
+                        let tex = thumb.texture(ui.ctx(), it.settings(&self.job).look, MAIN);
                         let ts = tex.size_vec2();
                         let k = (tr.width() / ts.x).min(tr.height() / ts.y);
                         let ir = Rect::from_center_size(tr.center(), ts * k);
@@ -1110,7 +1223,8 @@ impl FotoApp {
                 pt.text(pos2(rr.left() + 40.0, rr.center().y), Align2::LEFT_CENTER, format!("{}", i + 1), FontId::proportional(12.5), c.dim);
                 let tr = Rect::from_min_size(pos2(rr.left() + 70.0, rr.top() + 5.0), vec2(52.0, row_h - 10.0));
                 pt.rect_filled(tr, CornerRadius::same(6), c.stage);
-                if let Some(tex) = self.thumbs.get(&it.path) {
+                if let Some(thumb) = self.thumbs.get_mut(&it.path) {
+                    let tex = thumb.texture(ui.ctx(), it.settings(&self.job).look, MAIN);
                     let ts = tex.size_vec2();
                     let k = (tr.width() / ts.x).min(tr.height() / ts.y);
                     pt.image(tex.id(), Rect::from_center_size(tr.center(), ts * k), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
@@ -1314,12 +1428,22 @@ impl FotoApp {
                         && (self.job.cols, self.job.rows) == *grid
                         && self.job.ignore_hard_margins == *borderless
                 });
+                let own_active = self.presets.iter().position(|pr| {
+                    let (job, ok) = presets::applied(pr, &self.job, &caps.papers);
+                    ok && job == self.job
+                });
                 let label_w = 64.0;
                 let mut pick = None;
+                let mut pick_own = None;
+                let mut manage = false;
                 ui.horizontal(|ui| {
                     ui.add_sized(vec2(label_w, 30.0), egui::Label::new(RichText::new(t("Vorlage", "Preset")).color(c.dim)));
-                    let current = active.map(|k| preset_name(k)).unwrap_or(t("Eigene Einstellung", "Custom"));
-                    egui::ComboBox::from_id_salt("preset").width(ui.available_width() - 8.0).selected_text(current).show_ui(ui, |ui| {
+                    let current = match (own_active, active) {
+                        (Some(k), _) => self.presets[k].name.clone(),
+                        (None, Some(k)) => preset_name(k).to_string(),
+                        _ => t("Eigene Einstellung", "Custom").to_string(),
+                    };
+                    egui::ComboBox::from_id_salt("preset").width(ui.available_width() - 8.0).truncate().selected_text(current).show_ui(ui, |ui| {
                         for (k, (_, size, scale, grid, _)) in PRESETS.iter().enumerate() {
                             let name = preset_name(k);
                             let tip = match find(*size) {
@@ -1329,9 +1453,18 @@ impl FotoApp {
                                     format!("The printer reports no paper of {:.0} × {:.0} mm", size.0, size.1),
                                 ),
                             };
-                            if ui.selectable_label(active == Some(k), name).on_hover_text(tip).clicked() {
+                            if ui.selectable_label(own_active.is_none() && active == Some(k), name).on_hover_text(tip).clicked() {
                                 pick = Some(k);
                             }
+                        }
+                        ui.separator();
+                        for (k, pr) in self.presets.iter().enumerate() {
+                            if ui.selectable_label(own_active == Some(k), &pr.name).clicked() {
+                                pick_own = Some(k);
+                            }
+                        }
+                        if ui.selectable_label(false, RichText::new(t("Eigene Vorlagen: speichern und verwalten …", "Own presets: save and manage …")).color(c.accent2)).clicked() {
+                            manage = true;
                         }
                     });
                 });
@@ -1356,6 +1489,23 @@ impl FotoApp {
                     self.job.rows = grid.1;
                     self.job.next_photo_new_sheet = false;
                     self.job.ignore_hard_margins = borderless;
+                    changed = true;
+                }
+                if manage {
+                    self.preset_dialog = Some(Default::default());
+                }
+                if let Some(k) = pick_own {
+                    let name = self.presets[k].name.clone();
+                    let (job, ok) = presets::applied(&self.presets[k], &self.job, &caps.papers);
+                    self.job = job;
+                    self.message = if ok {
+                        ts(format!("Vorlage „{name}“ eingestellt."), format!("Preset \"{name}\" is set."))
+                    } else {
+                        ts(
+                            format!("„{name}“: Der Drucker kennt dieses Papierformat nicht – Papier bleibt unverändert."),
+                            format!("\"{name}\": the printer does not know this paper size – the paper stays as it is."),
+                        )
+                    };
                     changed = true;
                 }
                 let ph = &mut self.job.photo;
@@ -1456,9 +1606,21 @@ impl FotoApp {
                             )).size(12.0).color(c.dim));
                         }
                     });
-                if changed {
-                    self.save_settings();
-                }
+                let used = !self.job.photo.look.neutral() || self.job.photo.caption.kind != CaptionKind::Off;
+                egui::CollapsingHeader::new(RichText::new(t("Bild verbessern, Datum und Text", "Improve picture, date and text")).size(13.0).color(if used { c.accent2 } else { c.dim }))
+                    .id_salt("picture_setup")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        let no_date = self.without_date();
+                        let ph = &mut self.job.photo;
+                        changed |= crate::settings_ui::look_controls(ui, &mut ph.look);
+                        ui.add_space(4.0);
+                        changed |= crate::settings_ui::caption_controls(ui, &mut ph.caption, no_date);
+                        if self.items.iter().any(|i| i.own.is_some()) {
+                            ui.label(RichText::new(t("Fotos mit eigenen Einstellungen behalten ihre.", "Photos with own settings keep theirs.")).size(12.0).color(c.dim));
+                        }
+                    });
+                self.unsaved |= changed;
             });
             });
             ui.add_space(8.0);
@@ -1687,7 +1849,7 @@ const PRESETS: [(&str, (f32, f32), ScaleMode, (u32, u32), bool); 5] = [
 ];
 
 /// Same paper size within 3 mm (so 4×6 inch counts as 10×15 cm), in either orientation.
-fn paper_matches(w: f32, h: f32, pw: f32, ph: f32) -> bool {
+pub fn paper_matches(w: f32, h: f32, pw: f32, ph: f32) -> bool {
     let close = |a: f32, b: f32| (a - b).abs() <= 3.0;
     (close(w, pw) && close(h, ph)) || (close(w, ph) && close(h, pw))
 }

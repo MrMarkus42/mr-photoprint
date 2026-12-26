@@ -209,3 +209,17 @@ pub fn window_icon() -> egui::IconData {
     let n = 128u32;
     egui::IconData { rgba: crate::logo::logo_rgba(n), width: n, height: n }
 }
+
+/// An arrow that turns back (undo) or, mirrored, forward (redo).
+pub fn turn_back(pt: &Painter, r: Rect, col: Color32, forward: bool) {
+    let s = Stroke::new(r.width() * 0.09, col);
+    let m = |x: f32, y: f32| p(r, if forward { 1.0 - x } else { x }, y);
+    // Half a circle from the arrow head over the top right to the bottom.
+    let arc = (0..=16).map(|i| {
+        let a = -std::f32::consts::FRAC_PI_2 + i as f32 / 16.0 * std::f32::consts::PI;
+        m(0.58 + 0.27 * a.cos(), 0.6 + 0.27 * a.sin())
+    });
+    let line: Vec<Pos2> = std::iter::once(m(0.16, 0.33)).chain(arc).chain([m(0.3, 0.87)]).collect();
+    pt.add(Shape::line(line, s));
+    pt.add(Shape::line(vec![m(0.36, 0.12), m(0.15, 0.33), m(0.36, 0.54)], s));
+}

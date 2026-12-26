@@ -157,6 +157,12 @@ pub fn turned_size(size: (f32, f32), s: &PhotoSettings) -> (f32, f32) {
     }
 }
 
+/// How far a text on the photo is turned clockwise. When the program turned a photo to suit the
+/// paper, the text turns with it. A turn by hand puts a photo upright, so the text stays upright.
+pub fn text_turn(pl: &Placement, s: &PhotoSettings) -> i32 {
+    if s.auto_rotate == AutoRotate::None { 0 } else { pl.rot }
+}
+
 /// Which way the paper should lie: Some(true) = landscape, None = as the printer is set.
 pub fn sheet_landscape(o: Orientation, photo: (f32, f32)) -> Option<bool> {
     match o {
@@ -301,6 +307,14 @@ pub fn cut_mark_lines(r: &RectMm, offset: f32) -> Vec<[(f32, f32); 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_follows_the_photo_but_stays_upright_after_a_turn_by_hand() {
+        let r = RectMm::new(0.0, 0.0, 10.0, 10.0);
+        let pl = Placement { rot: 90, rect: r, clip: r };
+        assert_eq!(text_turn(&pl, &PhotoSettings::default()), 90);
+        assert_eq!(text_turn(&pl, &PhotoSettings { auto_rotate: AutoRotate::None, rotation: 90, ..Default::default() }), 0);
+    }
     use crate::model::*;
 
     fn s(mode: ScaleMode) -> PhotoSettings {

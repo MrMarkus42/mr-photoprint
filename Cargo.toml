@@ -1,6 +1,6 @@
 [package]
 name = "mr_photoprint"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "Print many photos at once, each fitted perfectly to the paper (Windows, macOS)."
 license = "MIT OR Apache-2.0"

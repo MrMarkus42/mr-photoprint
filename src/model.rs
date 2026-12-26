@@ -1,5 +1,8 @@
 //! Settings, list items and their defaults (see docs/LAYOUT.md).
 
+use crate::adjust::Look;
+use crate::caption::Caption;
+use crate::exif::Taken;
 use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -162,6 +165,10 @@ pub struct PhotoSettings {
     pub rotation: i32,
     pub copies: u32,
     pub color: ColorMode,
+    /// Brightness, contrast, saturation and automatic correction.
+    pub look: Look,
+    /// Date or text in a corner of the photo.
+    pub caption: Caption,
 }
 
 impl Default for PhotoSettings {
@@ -181,6 +188,8 @@ impl Default for PhotoSettings {
             rotation: 0,
             copies: 1,
             color: ColorMode::AsPrinter,
+            look: Look::default(),
+            caption: Caption::default(),
         }
     }
 }
@@ -290,6 +299,8 @@ impl PhotoSettings {
         self.rotation = self.rotation.rem_euclid(360) / 90 * 90;
         self.offset_x_mm = finite(self.offset_x_mm, 0.0).clamp(-500.0, 500.0);
         self.offset_y_mm = finite(self.offset_y_mm, 0.0).clamp(-500.0, 500.0);
+        self.look = self.look.sanitize();
+        self.caption = self.caption.sanitize();
         self
     }
 }
@@ -337,6 +348,8 @@ pub enum ItemStatus {
 
 #[derive(Clone, Debug)]
 pub struct Item {
+    /// Stays the same for as long as the program runs (undo finds photos by it).
+    pub id: u64,
     pub path: PathBuf,
     pub name: String,
     pub modified: Option<std::time::SystemTime>,
@@ -345,6 +358,8 @@ pub struct Item {
     pub px: (u32, u32),
     /// Pixels per inch the file declares (used for "Original-Größe").
     pub dpi: Option<f32>,
+    /// Day the photo was taken, when the camera noted it.
+    pub taken: Option<Taken>,
     pub status: ItemStatus,
     pub message: String,
     pub checked: bool,
@@ -356,14 +371,17 @@ pub struct Item {
 
 impl Item {
     pub fn new(path: PathBuf) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let meta = std::fs::metadata(&path).ok();
         Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             modified: meta.as_ref().and_then(|m| m.modified().ok()),
             bytes: meta.map(|m| m.len()).unwrap_or(0),
             path,
             px: (0, 0),
             dpi: None,
+            taken: None,
             status: ItemStatus::Waiting,
             message: String::new(),
             checked: true,

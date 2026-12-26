@@ -1,7 +1,8 @@
 //! macOS: decoding HEIC, AVIF, JPEG XL and camera RAW with Apple's own ImageIO (kept patched by
 //! macOS updates), and the language of the system. Plain C interfaces, no extra library.
 
-use crate::render::{Codec, check_size, missing_codec};
+use crate::exif::Taken;
+use crate::render::{Codec, Info, check_size, missing_codec};
 use image::{DynamicImage, RgbImage};
 use std::ffi::c_void;
 use std::os::unix::ffi::OsStrExt;
@@ -25,6 +26,8 @@ unsafe extern "C" {
     fn CFDictionaryGetValue(dict: Ref, key: Ref) -> Ref;
     fn CFGetTypeID(r: Ref) -> usize;
     fn CFNumberGetTypeID() -> usize;
+    fn CFDictionaryGetTypeID() -> usize;
+    fn CFStringGetTypeID() -> usize;
     fn CFNumberGetValue(num: Ref, kind: isize, out: *mut c_void) -> u8;
     fn CFLocaleCopyPreferredLanguages() -> Ref;
     fn CFArrayGetCount(a: Ref) -> isize;
@@ -41,6 +44,8 @@ unsafe extern "C" {
     static kCGImagePropertyPixelHeight: Ref;
     static kCGImagePropertyOrientation: Ref;
     static kCGImagePropertyDPIWidth: Ref;
+    static kCGImagePropertyExifDictionary: Ref;
+    static kCGImagePropertyExifDateTimeOriginal: Ref;
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -82,12 +87,33 @@ fn number(dict: &Owned, key: Ref) -> Option<f64> {
     }
 }
 
+/// The day the photo was taken, as the camera wrote it.
+fn taken(props: &Owned) -> Option<Taken> {
+    const UTF8: u32 = 0x0800_0100;
+    unsafe {
+        let exif = CFDictionaryGetValue(props.0, kCGImagePropertyExifDictionary);
+        if exif.is_null() || CFGetTypeID(exif) != CFDictionaryGetTypeID() {
+            return None;
+        }
+        let s = CFDictionaryGetValue(exif, kCGImagePropertyExifDateTimeOriginal);
+        if s.is_null() || CFGetTypeID(s) != CFStringGetTypeID() {
+            return None;
+        }
+        let mut buf = [0u8; 64];
+        if CFStringGetCString(s, buf.as_mut_ptr(), buf.len() as isize, UTF8) == 0 {
+            return None;
+        }
+        Taken::parse(std::ffi::CStr::from_bytes_until_nul(&buf).ok()?.to_bytes())
+    }
+}
+
 struct Source {
     src: Owned,
     /// As stored, before the camera's orientation is applied.
     size: (u32, u32),
     orientation: u8,
     dpi: Option<f32>,
+    taken: Option<Taken>,
 }
 
 fn open(path: &Path, c: Codec) -> Result<Source, String> {
@@ -103,14 +129,14 @@ fn open(path: &Path, c: Codec) -> Result<Source, String> {
         check_size(size.0, size.1)?; // before any pixel memory is taken
         let orientation = number(&props, kCGImagePropertyOrientation).filter(|o| (1.0..=8.0).contains(o)).unwrap_or(1.0) as u8;
         let dpi = number(&props, kCGImagePropertyDPIWidth).map(|d| d as f32).filter(|d| (10.0..=10_000.0).contains(d));
-        Ok(Source { src, size, orientation, dpi })
+        Ok(Source { src, size, orientation, dpi, taken: taken(&props) })
     }
 }
 
-pub fn info(path: &Path, c: Codec) -> Result<((u32, u32), Option<f32>), String> {
+pub fn info(path: &Path, c: Codec) -> Result<Info, String> {
     let s = open(path, c)?;
     let (w, h) = s.size;
-    Ok((if s.orientation >= 5 { (h, w) } else { (w, h) }, s.dpi))
+    Ok(Info { px: if s.orientation >= 5 { (h, w) } else { (w, h) }, dpi: s.dpi, taken: s.taken })
 }
 
 /// The picture in sRGB (Core Graphics converts from the photo's own colour space), upright.
@@ -181,7 +207,7 @@ mod tests {
             return;
         }
         assert_eq!(crate::render::codec_of(&heic), Codec::Heif);
-        assert_eq!(crate::render::read_info(&heic).unwrap().0, (320, 200));
+        assert_eq!(crate::render::read_info(&heic).unwrap().px, (320, 200));
         let img = crate::render::load_oriented(&heic).unwrap().to_rgb8();
         assert_eq!(img.dimensions(), (320, 200));
         let (l, r) = (img.get_pixel(20, 20).0, img.get_pixel(300, 180).0);

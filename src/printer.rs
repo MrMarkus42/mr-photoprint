@@ -304,7 +304,7 @@ mod sys {
 #[cfg(windows)]
 mod sys {
     use super::*;
-    use crate::render::{prepare, wants_gray, decoration_lines};
+    use crate::render::{decoration_lines, prepare_item};
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::*;
@@ -798,7 +798,7 @@ mod sys {
                         let item = &job.items[cell.item];
                         match cached(&mut cache, item) {
                             Ok(img) => {
-                                if let Some(p) = prepare(img, &cell.placement, m.dpi, m.offset, wants_gray(item, &job.job), false) {
+                                if let Some(p) = prepare_item(img, item, &job.job, &sheet.page, &cell.placement, m.dpi, m.offset, false) {
                                     blit(h, &p);
                                 }
                             }

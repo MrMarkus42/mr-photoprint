@@ -2,7 +2,10 @@
 //! the pixels a printer or an exported sheet needs.
 
 use crate::i18n::{t, ts};
-use crate::layout::{Placement, RectMm, Sheet, cut_mark_lines};
+use crate::adjust::{Filter, Levels, MEASURE_SIDE};
+use crate::caption::{self, CaptionKind};
+use crate::exif::{self, Taken};
+use crate::layout::{PageInfo, Placement, RectMm, Sheet, cut_mark_lines};
 use crate::model::{ColorMode, Item, JobSettings};
 use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage, imageops::FilterType};
 use std::collections::VecDeque;
@@ -141,7 +144,7 @@ mod wic {
     use windows::Win32::Graphics::Imaging::*;
     use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PropVariantClear};
     use windows::Win32::System::Com::*;
-    use windows::Win32::System::Variant::VT_UI2;
+    use windows::Win32::System::Variant::{VT_LPSTR, VT_LPWSTR, VT_UI2};
     use windows::core::HSTRING;
 
     fn frame(path: &Path, c: Codec) -> Result<(IWICImagingFactory, IWICBitmapFrameDecode), String> {
@@ -174,7 +177,32 @@ mod wic {
         }
     }
 
-    pub fn info(path: &Path, c: Codec) -> Result<((u32, u32), Option<f32>), String> {
+    /// The day the photo was taken. Read as the camera wrote it: Windows' own date value may be
+    /// moved into another time zone, and thereby to another day.
+    fn taken(fr: &IWICBitmapFrameDecode) -> Option<Taken> {
+        unsafe {
+            let q = fr.GetMetadataQueryReader().ok()?;
+            for name in ["/ifd/exif/{ushort=36867}", "/app1/ifd/exif/{ushort=36867}"] {
+                let mut v = PROPVARIANT::default();
+                let mut day = None;
+                if q.GetMetadataByName(&HSTRING::from(name), &mut v).is_ok() {
+                    let x = &v.Anonymous.Anonymous;
+                    if x.vt == VT_LPSTR && !x.Anonymous.pszVal.is_null() {
+                        day = Taken::parse(x.Anonymous.pszVal.as_bytes());
+                    } else if x.vt == VT_LPWSTR && !x.Anonymous.pwszVal.is_null() {
+                        day = x.Anonymous.pwszVal.to_string().ok().and_then(|s| Taken::parse(s.as_bytes()));
+                    }
+                }
+                let _ = PropVariantClear(&mut v);
+                if day.is_some() {
+                    return day;
+                }
+            }
+            None
+        }
+    }
+
+    pub fn info(path: &Path, c: Codec) -> Result<Info, String> {
         let (_, fr) = frame(path, c)?;
         unsafe {
             let (mut w, mut h) = (0u32, 0u32);
@@ -183,7 +211,7 @@ mod wic {
             let (mut dx, mut dy) = (0f64, 0f64);
             let dpi = fr.GetResolution(&mut dx, &mut dy).ok().map(|_| dx as f32).filter(|d| *d >= 10.0 && *d <= 10_000.0);
             let px = if (5..=8).contains(&orientation(&fr)) { (h, w) } else { (w, h) };
-            Ok((px, dpi))
+            Ok(Info { px, dpi, taken: taken(&fr) })
         }
     }
 
@@ -234,7 +262,7 @@ use crate::mac as wic;
 #[cfg(all(not(windows), not(target_os = "macos")))]
 mod wic {
     use super::*;
-    pub fn info(_: &Path, c: Codec) -> Result<((u32, u32), Option<f32>), String> {
+    pub fn info(_: &Path, c: Codec) -> Result<Info, String> {
         Err(missing_codec(c).into())
     }
     pub fn load(_: &Path, c: Codec) -> Result<DynamicImage, String> {
@@ -262,18 +290,27 @@ pub fn load_oriented(path: &Path) -> Result<DynamicImage, String> {
     })
 }
 
-/// Pixel size (after orientation) without decoding the whole photo.
-pub fn read_info(path: &Path) -> Result<((u32, u32), Option<f32>), String> {
+/// What is known about a photo without decoding all of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Info {
+    /// Pixel size, after the camera's orientation tag.
+    pub px: (u32, u32),
+    pub dpi: Option<f32>,
+    pub taken: Option<Taken>,
+}
+
+pub fn read_info(path: &Path) -> Result<Info, String> {
     guarded(|| read_info_inner(path))
 }
 
-fn read_info_inner(path: &Path) -> Result<((u32, u32), Option<f32>), String> {
+fn read_info_inner(path: &Path) -> Result<Info, String> {
     check_file(path)?;
     let c = codec_of(path);
     if c != Codec::Builtin {
         return wic::info(path, c);
     }
     let reader = open_checked(path)?;
+    let format = reader.format();
     let mut dec = reader.into_decoder().map_err(|e| e.to_string())?;
     let (w, h) = dec.dimensions();
     check_size(w, h)?;
@@ -283,7 +320,12 @@ fn read_info_inner(path: &Path) -> Result<((u32, u32), Option<f32>), String> {
         Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH => (h, w),
         _ => (w, h),
     };
-    Ok((px, jfif_dpi(path)))
+    let taken = match format {
+        // A TIFF file is built like an EXIF block itself.
+        Some(image::ImageFormat::Tiff) => std::fs::File::open(path).ok().and_then(|f| exif::taken_from_tiff(&mut std::io::BufReader::new(f))),
+        _ => dec.exif_metadata().ok().flatten().and_then(|b| exif::taken(&b)),
+    };
+    Ok(Info { px, dpi: jfif_dpi(path), taken })
 }
 
 /// Pixels per inch from a JPEG's JFIF header, when it states one.
@@ -308,8 +350,8 @@ fn jfif_dpi(path: &Path) -> Option<f32> {
 
 /// Results of the background loader.
 pub enum Loaded {
-    Info { path: PathBuf, px: (u32, u32), dpi: Option<f32> },
-    Thumb { path: PathBuf, image: egui::ColorImage },
+    Info { path: PathBuf, info: Info },
+    Thumb { path: PathBuf, image: egui::ColorImage, levels: Levels },
     Failed { path: PathBuf, message: String },
 }
 
@@ -352,17 +394,19 @@ impl Loader {
                     };
                     let msg = match job {
                         (true, path) => match read_info(&path) {
-                            Ok((px, dpi)) => Loaded::Info { path, px, dpi },
+                            Ok(info) => Loaded::Info { path, info },
                             Err(message) => Loaded::Failed { path, message },
                         },
                         (false, path) => match load_oriented(&path) {
                             Ok(img) => {
-                                let t = img.thumbnail(220, 220).to_rgba8();
+                                let small = img.thumbnail(MEASURE_SIDE, MEASURE_SIDE);
+                                let levels = Levels::of_thumb(&small.to_rgb8());
+                                let t = small.to_rgba8();
                                 let image = egui::ColorImage::from_rgba_unmultiplied(
                                     [t.width() as usize, t.height() as usize],
                                     t.as_raw(),
                                 );
-                                Loaded::Thumb { path, image }
+                                Loaded::Thumb { path, image, levels }
                             }
                             Err(message) => Loaded::Failed { path, message },
                         },
@@ -434,6 +478,47 @@ pub fn prepare(
     Some(Prepared { img, dest: (dx, dy, dw, dh) })
 }
 
+/// Resolution a photo is brought to (when it has less) before text is written on it.
+const TEXT_DPI: f32 = 360.0;
+
+/// `prepare` with everything the person has set for this photo: corrections, text, greyscale.
+pub fn prepare_item(
+    img: &DynamicImage,
+    item: &Item,
+    job: &JobSettings,
+    page: &PageInfo,
+    pl: &Placement,
+    dpi: (f32, f32),
+    origin_mm: (f32, f32),
+    exact: bool,
+) -> Option<Prepared> {
+    let s = item.settings(job);
+    let mut p = prepare(img, pl, dpi, origin_mm, false, exact)?;
+    let levels = if s.look.auto { Levels::of(img) } else { Levels::default() };
+    if let Some(f) = Filter::new(s.look, levels) {
+        f.apply(&mut p.img);
+    }
+    // A job started right after adding photos may be ahead of the loader.
+    let taken = match item.taken {
+        None if s.caption.kind == CaptionKind::Date && item.px.0 == 0 => read_info(&item.path).ok().and_then(|i| i.taken),
+        known => known,
+    };
+    if let Some(text) = s.caption.line(&item.name, taken) {
+        let seen = pl.rect.intersect(&pl.clip)?;
+        let k = (seen.w / 25.4 * TEXT_DPI / p.dest.2 as f32).min(1.0);
+        let (w, h) = ((p.dest.2 as f32 * k).round().max(1.0) as u32, (p.dest.3 as f32 * k).round().max(1.0) as u32);
+        if p.img.width() < w {
+            p.img = image::imageops::resize(&p.img, w, h, FilterType::CatmullRom);
+        }
+        let paper = RectMm::new(0.0, 0.0, page.width_mm, page.height_mm);
+        caption::draw(&mut p.img, &seen, &paper, crate::layout::text_turn(pl, s), &s.caption, &text);
+    }
+    if wants_gray(item, job) {
+        p.img = DynamicImage::ImageLuma8(DynamicImage::ImageRgb8(p.img).to_luma8()).to_rgb8();
+    }
+    Some(p)
+}
+
 pub fn wants_gray(item: &Item, job: &JobSettings) -> bool {
     item.settings(job).color == ColorMode::Gray
 }
@@ -491,8 +576,7 @@ pub fn render_sheet(
             *cache = Some((item.path.clone(), load_oriented(&item.path)?));
         }
         let img = &cache.as_ref().unwrap().1;
-        let gray = wants_gray(item, job);
-        if let Some(p) = prepare(img, &cell.placement, (dpi, dpi), (0.0, 0.0), gray, true) {
+        if let Some(p) = prepare_item(img, item, job, &sheet.page, &cell.placement, (dpi, dpi), (0.0, 0.0), true) {
             image::imageops::overlay(&mut canvas, &p.img, p.dest.0 as i64, p.dest.1 as i64);
         }
     }
@@ -621,7 +705,7 @@ mod tests {
             return;
         }
         assert!(is_heif(&p), "recognised by content");
-        let ((iw, ih), _) = read_info(&p).expect("size readable");
+        let (iw, ih) = read_info(&p).expect("size readable").px;
         assert_eq!((iw, ih), (w, h));
         let img = load_oriented(&p).expect("HEIC opens").to_rgb8();
         let c = img.get_pixel(w / 2, h / 2);
@@ -649,7 +733,7 @@ mod tests {
             src.save_with_format(&p, fmt).unwrap();
             assert!(crate::model::is_photo(&p), "{name} listed");
             assert_eq!(codec_of(&p), Codec::Builtin, "{name}");
-            let ((w, h), _) = read_info(&p).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (w, h) = read_info(&p).unwrap_or_else(|e| panic!("{name}: {e}")).px;
             assert_eq!((w, h), (40, 30), "{name}");
             let px = load_oriented(&p).unwrap().to_rgb8().get_pixel(20, 15).0;
             assert!(px[1] > 150 && px[0] < 90, "{name}: {px:?}");
@@ -757,9 +841,92 @@ mod tests {
         out.extend_from_slice(&jpg[2..]);
         let p = tmp("turned.jpg");
         std::fs::write(&p, out).unwrap();
-        assert_eq!(read_info(&p).unwrap().0, (20, 40));
+        assert_eq!(read_info(&p).unwrap().px, (20, 40));
         let loaded = load_oriented(&p).unwrap();
         assert_eq!((loaded.width(), loaded.height()), (20, 40));
+    }
+
+    /// A JPEG with an EXIF block, as cameras write it.
+    fn jpeg_with(name: &str, img: &RgbImage, exif: &[u8]) -> PathBuf {
+        let mut jpg = Vec::new();
+        DynamicImage::ImageRgb8(img.clone()).write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
+        let mut out = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        out.extend_from_slice(&((exif.len() + 8) as u16).to_be_bytes());
+        out.extend_from_slice(b"Exif\0\0");
+        out.extend_from_slice(exif);
+        out.extend_from_slice(&jpg[2..]);
+        let p = tmp(name);
+        std::fs::write(&p, out).unwrap();
+        p
+    }
+
+    #[test]
+    fn date_taken_is_read() {
+        let img = RgbImage::from_pixel(40, 30, Rgb([10, 200, 10]));
+        let day = Some(Taken { year: 2026, month: 7, day: 5 });
+        for little in [true, false] {
+            let block = crate::exif::tests::block(little, 0x9003, b"2026:07:05 23:59:59\0");
+            let p = jpeg_with(&format!("taken-{little}.jpg"), &img, &block);
+            assert_eq!(read_info(&p).unwrap().taken, day);
+            // The decoders of Windows and macOS (for HEIC and RAW) find the same day.
+            #[cfg(any(windows, target_os = "macos"))]
+            assert_eq!(wic::info(&p, Codec::Heif).unwrap().taken, day);
+        }
+        let p = tmp("no-date.jpg");
+        img.save(&p).unwrap();
+        assert_eq!(read_info(&p).unwrap().taken, None);
+        let p = tmp("no-date.tif");
+        img.save(&p).unwrap();
+        assert_eq!(read_info(&p).unwrap().taken, None);
+        let p = jpeg_with("broken-exif.jpg", &img, &[0xff; 300]);
+        assert_eq!(read_info(&p).unwrap().taken, None);
+    }
+
+    /// Corrections, text and greyscale reach what is printed and saved, and the photo stays as it is.
+    #[test]
+    fn sheet_shows_corrections_and_text() {
+        let p = tmp("dull.png");
+        RgbImage::from_pixel(300, 200, Rgb([100, 100, 140])).save(&p).unwrap();
+        let before = std::fs::read(&p).unwrap();
+        let mut item = Item::new(p.clone());
+        item.px = (300, 200);
+        item.taken = Some(Taken { year: 2026, month: 7, day: 5 });
+        let sheet = sheet_with(PageInfo::plain(150.0, 100.0, 200.0), 0, RectMm::new(0.0, 0.0, 150.0, 100.0));
+        let mut job = JobSettings::default();
+        let render = |job: &JobSettings| render_sheet(&sheet, std::slice::from_ref(&item), job, 200.0, &mut None).unwrap();
+        let plain = render(&job);
+        job.photo.look.brightness = 60;
+        let bright = render(&job);
+        assert!(bright.get_pixel(50, 50)[0] > plain.get_pixel(50, 50)[0] + 20);
+        job.photo.caption.kind = CaptionKind::Date;
+        job.photo.caption.color = crate::caption::TextColor::Red;
+        let dated = render(&job);
+        let red = |i: &RgbImage| i.enumerate_pixels().filter(|(_, _, p)| p[0] > 200 && p[1] < 60).map(|(x, y, _)| (x, y)).collect::<Vec<_>>();
+        assert!(red(&bright).is_empty());
+        let found = red(&dated);
+        assert!(found.len() > 100 && found.iter().all(|&(x, y)| x > dated.width() / 2 && y > dated.height() / 2), "bottom right");
+        job.photo.color = ColorMode::Gray;
+        assert!(render(&job).pixels().all(|p| p[0] == p[1] && p[1] == p[2]), "the text turns grey as well");
+        assert_eq!(std::fs::read(&p).unwrap(), before, "the photo file is untouched");
+    }
+
+    /// A small photo on a fine printer: enough pixels for sharp letters, the place on paper stays.
+    #[test]
+    fn text_is_sharp_on_small_photos() {
+        let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 200, Rgb([90, 90, 90])));
+        let mut item = Item::new(tmp("small.jpg"));
+        item.px = (300, 200);
+        let page = PageInfo::plain(152.4, 101.6, 1200.0);
+        let r = RectMm::new(0.0, 0.0, 152.4, 101.6);
+        let pl = Placement { rot: 0, rect: r, clip: r };
+        let mut job = JobSettings::default();
+        let go = |job: &JobSettings| prepare_item(&img, &item, job, &page, &pl, (1200.0, 1200.0), (0.0, 0.0), false).unwrap();
+        let without = go(&job);
+        assert_eq!(without.img.dimensions(), (300, 200), "the printer enlarges it itself");
+        job.photo.caption.kind = CaptionKind::Name;
+        let with = go(&job);
+        assert_eq!(with.img.dimensions(), (2160, 1440));
+        assert_eq!(with.dest, without.dest);
     }
 
     fn sheet_with(page: crate::layout::PageInfo, item: usize, rect: RectMm) -> Sheet {
@@ -834,11 +1001,11 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while !(info && thumb && failed) && std::time::Instant::now() < deadline {
             match l.rx.recv_timeout(std::time::Duration::from_secs(5)) {
-                Ok(Loaded::Info { path, px, .. }) if path == p => {
-                    assert_eq!(px, (640, 480));
+                Ok(Loaded::Info { path, info: i }) if path == p => {
+                    assert_eq!(i.px, (640, 480));
                     info = true;
                 }
-                Ok(Loaded::Thumb { path, image }) if path == p => {
+                Ok(Loaded::Thumb { path, image, .. }) if path == p => {
                     assert!(image.size[0] <= 220 && image.size[1] <= 220);
                     thumb = true;
                 }

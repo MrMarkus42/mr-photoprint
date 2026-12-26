@@ -1,8 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Mr. PhotoPrint – many photos onto photo paper, each fitted to the paper size.
 
+mod adjust;
 mod app;
+mod caption;
 mod colour;
+mod exif;
+mod history;
 mod i18n;
 mod icons;
 mod layout;
@@ -14,6 +18,8 @@ mod model;
 mod outside;
 #[cfg(target_os = "macos")]
 mod pdf;
+mod presets;
+mod presets_ui;
 mod printer;
 mod render;
 mod settings_ui;
@@ -49,6 +55,7 @@ fn main() -> eframe::Result<()> {
                 Some("program") => 5,
                 Some("help") => 6,
                 Some("about") => 7,
+                Some("picture") => 8,
                 _ => 0,
             };
             app::DEMO_TAB.store(tab, std::sync::atomic::Ordering::Relaxed);

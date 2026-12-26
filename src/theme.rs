@@ -71,6 +71,16 @@ pub fn bold(size: f32) -> FontId {
 }
 
 pub fn install_fonts(ctx: &Context) {
+    ctx.set_fonts(font_definitions().clone());
+}
+
+/// The fonts of the window, also used for text on photos.
+pub fn font_definitions() -> &'static egui::FontDefinitions {
+    static FONTS: std::sync::OnceLock<egui::FontDefinitions> = std::sync::OnceLock::new();
+    FONTS.get_or_init(load_fonts)
+}
+
+fn load_fonts() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     let mut bold_family = Vec::new();
     #[cfg(windows)]
@@ -97,7 +107,7 @@ pub fn install_fonts(ctx: &Context) {
     let mut rest = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     bold_family.append(&mut rest);
     fonts.families.insert(FontFamily::Name("bold".into()), bold_family);
-    ctx.set_fonts(fonts);
+    fonts
 }
 
 pub fn apply(ctx: &Context) {

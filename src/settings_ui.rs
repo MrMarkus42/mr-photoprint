@@ -1,7 +1,9 @@
 //! The settings dialog (its own window) and the sheet preview used everywhere: a navigation
 //! column, sections, a live sheet preview with a summary, export / import / reset, OK / Cancel.
 
+use crate::adjust::Look;
 use crate::app::*;
+use crate::caption::{self, Caption, CaptionKind, Corner, TextColor, TextSize};
 use crate::i18n::{Lang, t, ts};
 use crate::icons;
 use crate::layout::{self, Sheet};
@@ -26,6 +28,88 @@ fn section(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
             add(ui);
         });
     ui.add_space(8.0);
+}
+
+/// The sliders of "Improve picture". True when something was changed.
+pub fn look_controls(ui: &mut Ui, look: &mut Look) -> bool {
+    let before = *look;
+    ui.horizontal(|ui| {
+        widgets::switch(ui, &mut look.auto, t("Automatisch", "Automatic")).on_hover_text(t(
+            "Misst jedes Foto einzeln und nutzt den ganzen Bereich von Dunkel bis Hell. Die Regler wirken zusätzlich.",
+            "Measures each photo and uses its full range from dark to bright. The sliders work on top of it.",
+        ));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add_enabled(!look.neutral(), egui::Button::new(t("Zurücksetzen", "Reset"))).clicked() {
+                *look = Look::default();
+            }
+        });
+    });
+    for (label, v) in [
+        (t("Helligkeit", "Brightness"), &mut look.brightness),
+        (t("Kontrast", "Contrast"), &mut look.contrast),
+        (t("Sättigung", "Saturation"), &mut look.saturation),
+    ] {
+        ui.horizontal(|ui| {
+            ui.add_sized(vec2(76.0, 26.0), egui::Label::new(RichText::new(label).color(p().dim)));
+            ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(60.0);
+            ui.add(egui::Slider::new(v, -100..=100));
+        });
+    }
+    *look != before
+}
+
+/// Date or text on the photo. `no_date` photos have no date to print. True when something changed.
+pub fn caption_controls(ui: &mut Ui, cap: &mut Caption, no_date: usize) -> bool {
+    let before = cap.clone();
+    let c = p();
+    widgets::label(ui, t("Datum oder Text aufs Foto", "Date or text on the photo"));
+    let kinds = CaptionKind::ALL.map(|k| (k, k.label()));
+    widgets::segmented(ui, &mut cap.kind, &kinds, 32.0);
+    if cap.kind == CaptionKind::Text {
+        ui.add(
+            egui::TextEdit::singleline(&mut cap.text)
+                .char_limit(caption::MAX_TEXT)
+                .hint_text(t("Text für alle diese Fotos", "Text for all these photos"))
+                .desired_width(ui.available_width() - 12.0),
+        );
+    }
+    if cap.kind == CaptionKind::Date && no_date > 0 {
+        ui.label(
+            RichText::new(ts(
+                format!("{no_date} Foto(s) ohne Aufnahmedatum: Dort wird nichts aufgedruckt."),
+                format!("{no_date} photo(s) without a date taken: nothing is printed on them."),
+            ))
+            .size(12.5)
+            .color(c.warn),
+        );
+    }
+    if cap.kind != CaptionKind::Off {
+        let row = |ui: &mut Ui, label: &str| {
+            ui.add_sized(vec2(76.0, 30.0), egui::Label::new(RichText::new(label).color(c.dim)));
+        };
+        ui.horizontal(|ui| {
+            row(ui, t("Ecke", "Corner"));
+            egui::ComboBox::from_id_salt("caption_corner").width(ui.available_width() - 8.0).selected_text(cap.corner.label()).show_ui(ui, |ui| {
+                for k in Corner::ALL {
+                    ui.selectable_value(&mut cap.corner, k, k.label());
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            row(ui, t("Farbe", "Colour"));
+            egui::ComboBox::from_id_salt("caption_color").width(ui.available_width() - 8.0).selected_text(cap.color.label()).show_ui(ui, |ui| {
+                for k in TextColor::ALL {
+                    ui.selectable_value(&mut cap.color, k, k.label());
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            row(ui, t("Größe", "Size"));
+            let sizes = TextSize::ALL.map(|k| (k, k.label()));
+            widgets::segmented(ui, &mut cap.size, &sizes, 30.0);
+        });
+    }
+    *cap != before
 }
 
 impl FotoApp {
@@ -73,7 +157,7 @@ impl FotoApp {
                     ui.label(RichText::new(t("Einstellungen", "Settings")).font(bold(18.0)));
                 });
                 ui.add_space(14.0);
-                let mut tabs = vec![(Tab::General, t("Allgemein", "General")), (Tab::Layout, t("Seitenlayout", "Page layout"))];
+                let mut tabs = vec![(Tab::General, t("Allgemein", "General")), (Tab::Layout, t("Seitenlayout", "Page layout")), (Tab::Picture, t("Bild und Text", "Picture and text"))];
                 if global {
                     tabs.push((Tab::Collage, t("Mehrere Fotos pro Blatt", "Several photos per sheet")));
                     tabs.push((Tab::Output, t("Ränder und Ausgabe", "Margins and output")));
@@ -165,6 +249,7 @@ impl FotoApp {
                 (true, Tab::Layout) => t("Seitenlayout", "Page layout").to_string(),
                 (true, Tab::Collage) => t("Mehrere Fotos pro Blatt", "Several photos per sheet").to_string(),
                 (true, Tab::Output) => t("Ränder und Ausgabe", "Margins and output").to_string(),
+                (true, Tab::Picture) => t("Bild und Text", "Picture and text").to_string(),
                 (_, Tab::Program) => t("Programm", "Program").to_string(),
                 (_, Tab::Help) => t("Hilfe", "Help").to_string(),
                 (_, Tab::About) => t("Über Mr. PhotoPrint", "About Mr. PhotoPrint").to_string(),
@@ -186,6 +271,7 @@ impl FotoApp {
                         Tab::Layout => self.tab_layout(ui, d),
                         Tab::Collage => self.tab_collage(ui, d),
                         Tab::Output => self.tab_output(ui, d),
+                        Tab::Picture => self.tab_picture(ui, d),
                         Tab::Program => self.tab_program(ui),
                         Tab::Help => self.help_text(ui),
                         Tab::About => self.tab_about(ui),
@@ -229,11 +315,21 @@ impl FotoApp {
                 (t("„unscharf?“", "\"blurry?\""), t("Das Foto hat auf dem Papier weniger als 150 Pixel pro Zoll. Kleineres Papier oder „Anpassen“ hilft.", "The photo has fewer than 150 pixels per inch on paper. Smaller paper or \"Fit\" helps.")),
             ]);
         });
+        section(ui, t("Bild, Text, Vorlagen", "Picture, text, presets"), |ui| {
+            entries(ui, &[
+                (t("Bild verbessern", "Improve picture"), t("Rechts unter „Bild verbessern, Datum und Text“: Helligkeit, Kontrast und Sättigung einstellen oder „Automatisch“ einschalten. Für einzelne Fotos: „Eigene Einstellungen“ → „Bild und Text“. Ihre Fotodateien bleiben unverändert.", "On the right under \"Improve picture, date and text\": set brightness, contrast and saturation, or switch on \"Automatic\". For single photos: \"Own settings\" → \"Picture and text\". Your photo files stay as they are.")),
+                (t("Datum oder Text aufs Foto", "Date or text on the photo"), t("Druckt Aufnahmedatum, Dateiname oder einen eigenen Text in eine Ecke. Fotos ohne Aufnahmedatum bekommen kein Datum.", "Prints the date taken, the file name or your own text into a corner. Photos without a date taken get no date.")),
+                (t("Eigene Vorlagen", "Own presets"), t("Bei „Vorlage“ ganz unten „Eigene Vorlagen“ wählen und die aktuellen Einstellungen unter einem Namen speichern.", "Under \"Preset\" choose \"Own presets\" at the bottom and save the current settings under a name.")),
+                (t("Rückgängig", "Undo"), t("Nimmt Einstellungen, entfernte Fotos und verschobene Ausschnitte zurück. Gedruckte Fotos kommen nicht zurück in die Liste.", "Takes back settings, removed photos and moved crops. Printed photos don't come back to the list.")),
+            ]);
+        });
         section(ui, t("Tastatur und Maus", "Keyboard and mouse"), |ui| {
             ui.vertical(|ui| {
                 for (k, what) in [
                     ("F1", t("Diese Hilfe", "This help")),
                     (if cfg!(target_os = "macos") { "Cmd + A" } else { t("Strg + A", "Ctrl + A") }, t("Alle Fotos auswählen", "Select all photos")),
+                    (if cfg!(target_os = "macos") { "Cmd + Z" } else { t("Strg + Z", "Ctrl + Z") }, t("Rückgängig", "Undo")),
+                    (if cfg!(target_os = "macos") { t("Cmd + Umschalt + Z", "Cmd + Shift + Z") } else { t("Strg + Y", "Ctrl + Y") }, t("Wiederholen", "Redo")),
                     (t("Entf", "Del"), t("Ausgewählte Fotos aus der Liste entfernen", "Remove the selected photos from the list")),
                     ("Esc", t("Auswahl aufheben", "Clear the selection")),
                     (if cfg!(target_os = "macos") { t("Cmd / Umschalt + Klick", "Cmd / Shift + click") } else { t("Strg / Umschalt + Klick", "Ctrl / Shift + click") }, t("Mehrere Fotos auswählen", "Select several photos")),
@@ -507,6 +603,21 @@ impl FotoApp {
         });
     }
 
+    fn tab_picture(&mut self, ui: &mut Ui, d: &mut Draft) {
+        let undated = |i: &Item| i.px.0 > 0 && i.taken.is_none();
+        let no_date = match &d.target {
+            Target::Global => self.items.iter().filter(|i| i.own.is_none() && undated(i)).count(),
+            Target::Items(ix) => ix.iter().filter_map(|&i| self.items.get(i)).filter(|i| undated(i)).count(),
+        };
+        section(ui, t("Bild verbessern", "Improve picture"), |ui| {
+            look_controls(ui, &mut d.photo.look);
+            ui.label(RichText::new(t("Wirkt nur auf den Ausdruck und gespeicherte Bilddateien. Ihre Fotos bleiben unverändert.", "Only affects prints and saved picture files. Your photos stay as they are.")).size(12.5).color(p().dim));
+        });
+        section(ui, t("Beschriftung", "Lettering"), |ui| {
+            caption_controls(ui, &mut d.photo.caption, no_date);
+        });
+    }
+
     fn tab_collage(&mut self, ui: &mut Ui, d: &mut Draft) {
         let j = &mut d.job;
         section(ui, t("Anordnung", "Arrangement"), |ui| {
@@ -701,7 +812,9 @@ impl FotoApp {
                 hovered_cell = Some(ci);
             }
             let item = &self.items[cell.item];
-            if let Some(tex) = self.thumbs.get(&item.path) {
+            let s = item.settings(&self.job);
+            if let Some(thumb) = self.thumbs.get_mut(&item.path) {
+                let tex = thumb.texture(ui.ctx(), s.look, if id == "preview_draft" { DIALOG } else { MAIN });
                 let uvp = |x: f32, y: f32| {
                     let u2 = (x - pl.rect.x) / pl.rect.w;
                     let v2 = (y - pl.rect.y) / pl.rect.h;
@@ -718,7 +831,11 @@ impl FotoApp {
                 }
                 mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
                 pnt.add(Shape::mesh(mesh));
-                if item.settings(&self.job).color == ColorMode::Gray {
+                if let Some(text) = s.caption.line(&item.name, item.taken) {
+                    let paper = layout::RectMm::new(0.0, 0.0, page.width_mm, page.height_mm);
+                    draw_caption(&pnt, &s.caption, text, &vis, &paper, layout::text_turn(&pl, s), scale, &to);
+                }
+                if s.color == ColorMode::Gray {
                     widgets::chip(&pnt, vr.left_top() + vec2(4.0, 4.0), Align2::LEFT_TOP, t("S/W", "B/W"), Color32::WHITE, Color32::from_black_alpha(160));
                 }
             } else {
@@ -760,6 +877,27 @@ impl FotoApp {
                 .on_hover_cursor(egui::CursorIcon::Grab);
         }
     }
+}
+
+/// The text on a photo in the preview, placed by the same rules as in print.
+fn draw_caption(pnt: &egui::Painter, cap: &Caption, text: String, seen: &layout::RectMm, paper: &layout::RectMm, turn: i32, scale: f32, to: &dyn Fn(f32, f32) -> egui::Pos2) {
+    const PROBE: f32 = 40.0;
+    let probe = pnt.layout_no_wrap(text.clone(), bold(PROBE), cap.color.ink()).size() / PROBE + Vec2::splat(2.0 * caption::PAD);
+    let Some((r, size)) = caption::place(seen, paper, turn, cap, (probe.x, probe.y)) else { return };
+    let size = size * scale;
+    let galley = pnt.layout_no_wrap(text, bold(size.max(1.0)), cap.color.ink());
+    let at = to(r.x + r.w / 2.0, r.y + r.h / 2.0) - galley.size() / 2.0;
+    let put = |at: egui::Pos2, color: Color32| {
+        pnt.add(
+            egui::epaint::TextShape::new(at, galley.clone(), color)
+                .with_override_text_color(color)
+                .with_angle_and_anchor((turn as f32).to_radians(), Align2::CENTER_CENTER),
+        );
+    };
+    for d in caption::halo_steps() {
+        put(at + d * size * caption::HALO, cap.color.halo().gamma_multiply(0.15));
+    }
+    put(at, cap.color.ink());
 }
 
 /// The user guide on GitHub, in the current language.

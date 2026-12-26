@@ -36,6 +36,23 @@ jobs:
       - name: Size of the program
         shell: pwsh
         run: "'{0:N1} MB' -f ((Get-Item target/release/MrPhotoPrint.exe).Length / 1MB)"
+      - name: The program starts and draws its window
+        shell: pwsh
+        run: |
+          foreach ($tab in '', 'picture', 'help') {
+            $a = @('--screenshot', "shots/start$tab.png", '--lang', 'de')
+            if ($tab) { $a += '--settings', $tab }
+            $p = Start-Process target/release/MrPhotoPrint.exe -ArgumentList $a -PassThru
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'The program did not finish' }
+            if (-not (Test-Path "shots/start$tab.png")) { throw 'No picture of the window' }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-build
+          path: |
+            target/release/MrPhotoPrint.exe
+            shots/*.png
+          retention-days: 14
 
   mac:
     name: Test (macOS, Apple silicon)

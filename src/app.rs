@@ -1415,6 +1415,7 @@ impl FotoApp {
             // In a short window the bar shows that there is more below.
             let bar = &mut ui.spacing_mut().scroll;
             bar.floating_width = 5.0;
+            bar.floating_allocated_width = 9.0;
             bar.dormant_handle_opacity = 0.7;
             egui::ScrollArea::vertical().id_salt("setup_controls").max_height(controls_max).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {

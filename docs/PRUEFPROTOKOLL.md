@@ -1,5 +1,27 @@
 # Prüfprotokoll
 
+## 1.2.0 (in Vorbereitung)
+
+Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51928626685 (26.12.2026). Danach
+wurde nur noch der Platz für den Rollbalken im Druck-Setup geändert.
+
+| Prüfung | Womit | Ergebnis |
+|---|---|---|
+| Tests, auch mit kaputten und manipulierten Dateien | `cargo test` (GitHub, Windows und macOS auf Apple-Chip) | bestanden (118 und 125 Tests) |
+| Programmstart auf Windows und Mac | Bildschirmfotos, auch mit Beispielfotos, Aufdruck und Farbkorrektur | in Ordnung |
+| Randloser Druck auf dem Mac | simulierter Drucker (`tools/test-fake-printer.sh`) | Seite angekommen |
+| Test von Hand | Windows und Mac | offen |
+| Codeanalyse | CodeQL (Rust, Actions), clippy | keine Funde |
+| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec) | keine offenen Meldungen |
+| Alter neuer Bibliotheken (mindestens 14 Tage) | `tools/check-crate-age.sh` | eingehalten, keine neue Bibliothek |
+| Geheimnisse in der ganzen Historie | gitleaks | keine gefunden |
+
+Neue Eingaben von außen: Aufnahmedatum in den Fotos, eigene Vorlagen in der Einstellungsdatei und der
+Text für den Aufdruck. Alle drei werden begrenzt und mit kaputten Werten getestet.
+
+Bei der Durchsicht der Bildschirmfotos behoben: Sehr kleiner Text ging in der Vorschau in seinem
+Schatten unter, und in niedrigen Fenstern war nicht zu sehen, dass es weiter unten mehr Optionen gibt.
+
 ## 1.1.0 (25.12.2026)
 
 Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51781310316. Der Release-Ablauf

@@ -31,10 +31,13 @@ Foto wird automatisch gedreht, skaliert und passend zugeschnitten.
 |---|---|
 | 🖼️ **Stapeldruck** | Fotos oder ganze Ordner (mit Unterordnern) hineinziehen und alle auf einmal drucken. |
 | 📐 **Passt immer** | *Füllen* (randlos zuschneiden), *Anpassen* (ganzes Foto), *Verkleinern*, *Original* oder *Zoom* – Fotos werden automatisch passend zum Papier gedreht. |
-| ⚡ **Vorlagen** | 10×15 und 13×18 randlos, A4 ganzes Foto, 4 auf A4, Kontaktbogen – ein Klick. |
+| ⚡ **Vorlagen** | 10×15 und 13×18 randlos, A4 ganzes Foto, 4 auf A4, Kontaktbogen – ein Klick. Dazu eigene Vorlagen unter eigenem Namen. |
 | 🌄 **Wirklich randlos** | Schaltet den Druckertreiber automatisch in den Randlos-Modus (Epson-Randloseinzug, Canon/HP-Randlosformate), mit 1 mm Überstand. |
 | 🧻 **Papierart** | Fotopapier direkt aus der Liste des Treibers wählen – erst damit drucken Fotodrucker langsam und fein. |
 | 🎨 **Echte Farben** | Beachtet das Farbprofil der Fotos (iPhone: Display P3), damit Drucke nicht blass werden. |
+| ✨ **Bild verbessern** | Automatisch oder mit Reglern für Helligkeit, Kontrast und Sättigung. Die Fotodateien bleiben unverändert. |
+| 📅 **Datum oder Text** | Aufnahmedatum, Dateiname oder eigener Text in einer Ecke des Fotos. |
+| ↩️ **Rückgängig** | Einstellungen, entfernte Fotos und verschobene Ausschnitte mit Strg+Z zurücknehmen. |
 | 🧩 **Mehrere pro Blatt** | 2, 4, 6, 9, 12 oder ein beliebiges Raster, mit Abstand, Rahmen und Schnittmarken. |
 | 👀 **Live-Vorschau** | Jedes Blatt vor dem Druck sehen; Bildausschnitt mit der Maus verschieben. |
 | 🔍 **Schärfe-Check** | Warnt, wenn ein Foto mit weniger als 150 dpi gedruckt würde. |

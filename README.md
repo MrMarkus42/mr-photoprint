@@ -31,10 +31,13 @@ done. Every photo is turned, scaled and cropped to the paper automatically.
 |---|---|
 | 🖼️ **Batch printing** | Drag in photos or whole folders (with subfolders) and print them all at once. |
 | 📐 **Perfect fit** | *Fill* (borderless crop), *Fit* (whole photo), *Shrink*, *Actual size* or *Zoom* – photos are turned to match the paper automatically. |
-| ⚡ **Presets** | 10×15 and 13×18 borderless, A4 whole photo, 4 on A4, contact sheet – one click. |
+| ⚡ **Presets** | 10×15 and 13×18 borderless, A4 whole photo, 4 on A4, contact sheet – one click. Plus your own presets under your own names. |
 | 🌄 **True borderless** | Switches your printer's driver into borderless mode automatically (Epson borderless feed, Canon/HP borderless sizes), with 1 mm bleed. |
 | 🧻 **Paper type** | Pick your photo paper straight from the driver's list – that's what makes photo printers print slow and fine. |
 | 🎨 **True colours** | Reads the colour profile of a photo (iPhone: Display P3), so prints don't come out dull. |
+| ✨ **Improve pictures** | Automatically or with sliders for brightness, contrast and saturation. The photo files stay untouched. |
+| 📅 **Date or text** | Date taken, file name or your own text in a corner of the photo. |
+| ↩️ **Undo** | Take back settings, removed photos and moved crops with Ctrl+Z. |
 | 🧩 **Several per sheet** | 2, 4, 6, 9, 12 or any grid, with gaps, frames and cut marks. |
 | 👀 **Live preview** | See every sheet before printing; drag a photo to move its crop. |
 | 🔍 **Sharpness check** | Warns when a photo would print below 150 dpi. |

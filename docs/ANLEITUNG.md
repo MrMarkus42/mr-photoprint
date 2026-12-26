@@ -9,7 +9,10 @@
 - [Fotos einpassen](#fotos-einpassen)
 - [Mehrere Fotos pro Blatt](#mehrere-fotos-pro-blatt)
 - [Papierart und Druckqualität](#papierart-und-druckqualität)
+- [Bild verbessern](#bild-verbessern)
+- [Datum oder Text aufs Foto](#datum-oder-text-aufs-foto)
 - [Eigene Einstellungen für einzelne Fotos](#eigene-einstellungen-für-einzelne-fotos)
+- [Rückgängig machen](#rückgängig-machen)
 - [Als JPEG-Dateien speichern](#als-jpeg-dateien-speichern)
 - [Tastatur und Maus](#tastatur-und-maus)
 - [Updates](#updates)
@@ -80,6 +83,13 @@ Programm. Gedruckt wird über CUPS, das Drucksystem von macOS. Statt **Strg** gi
 Das Papier wird anhand seiner Größe in der Liste Ihres Druckers gesucht. Kennt der Drucker das
 Format nicht, bleibt das Papier unverändert und Sie bekommen einen Hinweis.
 
+**Eigene Vorlagen:** Stellen Sie alles so ein, wie Sie es brauchen, und wählen Sie bei „Vorlage“ ganz
+unten **„Eigene Vorlagen: speichern und verwalten …“**. Nach dem Speichern steht Ihre Vorlage in der
+Liste unter den eingebauten. Sie enthält alle Einstellungen außer dem Drucker und dem Zielordner. Im
+selben Fenster können Sie Vorlagen umbenennen, löschen oder unter gleichem Namen ersetzen. Bei einem
+anderen Drucker wird das Papier anhand der Größe gesucht, Papierart und Papierquelle stellen Sie dort
+neu ein.
+
 **Randlos** stellt Mr. PhotoPrint automatisch so ein, wie es Ihr Drucker verlangt: Epson-Drucker
 haben dafür eine eigene Papierquelle (z. B. „Einzug hinten-Randlos“), Canon und HP eine eigene
 randlose Papiergröße. Das Foto ragt dann 1 mm über die Kante, damit auch bei leicht schräg
@@ -121,12 +131,44 @@ Mehrere Fotos pro Blatt** beliebig viele Spalten und Zeilen, den Abstand, Rahmen
 Schnittmarken einstellen. Mit „Jedes Foto auf einem neuen Blatt beginnen“ landen Kopien
 desselben Fotos gemeinsam auf einem Blatt.
 
+## Bild verbessern
+
+Rechts **„Bild verbessern, Datum und Text“** aufklappen:
+
+- **Automatisch** misst jedes Foto einzeln und nutzt den ganzen Bereich von Dunkel bis Hell. Gut für
+  flaue oder zu dunkle Fotos.
+- **Helligkeit**, **Kontrast** und **Sättigung** stellen Sie mit Reglern ein, auch zusätzlich zu
+  „Automatisch“. Sättigung ganz links ergibt ein Schwarz-Weiß-Bild.
+
+Die Vorschau zeigt das Ergebnis sofort. Geändert werden nur der Ausdruck und gespeicherte Bilddateien,
+Ihre Fotos bleiben, wie sie sind. Für einzelne Fotos: markieren → **„Eigene Einstellungen“ → „Bild und
+Text“**.
+
+## Datum oder Text aufs Foto
+
+An derselben Stelle wählen Sie, was in eine Ecke des Fotos gedruckt wird:
+
+- **Datum:** der Tag der Aufnahme, wie ihn die Kamera gespeichert hat. Fotos ohne Aufnahmedatum (z. B.
+  aus Messengern) bekommen kein Datum, das Programm zeigt ihre Anzahl an.
+- **Dateiname:** ohne die Endung.
+- **Text:** ein eigener Text, höchstens 120 Zeichen.
+
+Ecke, Farbe und Größe sind wählbar. Ein feiner Schatten hält den Text auf hellen und dunklen Fotos
+lesbar, ein langer Text wird kleiner gedruckt, damit er passt. Anfangs ist alles ausgeschaltet.
+
 ## Eigene Einstellungen für einzelne Fotos
 
 Fotos markieren (Klick, Strg+Klick, Umschalt+Klick) und **„Eigene Einstellungen“** wählen –
 oder einfach doppelt auf ein Foto klicken. Diese Fotos bekommen ein eigenes Papier, eigene
 Kopienzahl, Drehung, Einpassung usw. und sind mit „eigene Einstellung“ markiert.
 „Zurücksetzen“ entfernt das wieder.
+
+## Rückgängig machen
+
+`Strg` + `Z` (Mac: `Cmd` + `Z`) oder der Pfeil oben nimmt den letzten Schritt zurück: Einstellungen,
+entfernte Fotos, verschobene Ausschnitte, gelöschte Vorlagen. `Strg` + `Y` (Mac: `Cmd` + `Umschalt` +
+`Z`) stellt ihn wieder her. Ein Druck lässt sich nicht zurücknehmen: Fotos, die nach dem Drucken aus der
+Liste entfernt wurden, kommen nicht zurück. Nach dem Beenden des Programms sind die Schritte vergessen.
 
 ## Als JPEG-Dateien speichern
 
@@ -140,6 +182,8 @@ stellen Sie unter **Alle Einstellungen → Ränder und Ausgabe** ein.
 |---|---|
 | `F1` | Hilfe |
 | `Strg` + `A` | Alle Fotos auswählen |
+| `Strg` + `Z` | Rückgängig |
+| `Strg` + `Y` (Mac: `Cmd` + `Umschalt` + `Z`) | Wiederholen |
 | `Entf` | Ausgewählte Fotos aus der Liste entfernen |
 | `Esc` | Auswahl aufheben |
 | `Strg`/`Umschalt` + Klick | Mehrere Fotos auswählen |

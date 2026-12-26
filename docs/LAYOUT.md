@@ -117,6 +117,32 @@ for photo prints.
 Drivers number photo papers differently, so a preset looks up the paper by **size** (within
 3 mm, either orientation) in the printer's own list.
 
+Own presets keep all settings under a name, plus the paper size. On the printer they were made for,
+paper, source and paper type are used as they are. On another printer the paper is looked up by size, and
+source and paper type fall back to "as set in the printer".
+
+## Corrections
+
+Each colour value runs through one table, in this order, then the saturation is applied:
+
+1. **Automatic:** the darkest and brightest 0.5 % of the photo's tones become black and white (at most
+   the lowest 25 % and the highest 40 % of the range are cut), and the middle is lifted or lowered a
+   little. Measured on a 220 px copy, so preview and print agree.
+2. **Brightness** `b`: `v^(2^(-b/100))`. Black stays black and white stays white.
+3. **Contrast** `c`: a blend towards an S-curve (more) or towards medium grey (less).
+4. **Saturation:** distance of each colour from its grey value, 0 to 200 %.
+
+## Text on photos
+
+* Letter height: 3.5, 5 or 8 % of the visible photo's shorter side, smaller when the text would not fit.
+* Distance from the edge: 3 % of that side, measured from the paper edge for borderless photos.
+* When the program turns a photo to suit the paper, corner and text turn with it. After a turn by hand the
+  text stays upright, because such a turn puts a photo the right way up.
+* A photo with fewer than 360 pixels per inch on paper is enlarged to that before the text is written, so
+  the letters are sharp.
+* The date is the camera's own (EXIF `DateTimeOriginal`, otherwise `DateTimeDigitized`). File dates are
+  never used, since they are often wrong.
+
 ## Protection against hostile files
 
 Photos come from anywhere, so every file is treated as untrusted:
@@ -128,6 +154,7 @@ Photos come from anywhere, so every file is treated as untrusted:
 * Folder scans don't follow links or junctions (max. depth 32, max. 50 000 files).
 * Photo lists and imported settings never open network paths (`\\server\…`, `\\?\UNC\…`,
   `\\?\GLOBALROOT\…`, device paths); settings files are size-limited and every value is clamped.
+* The date in a photo is read with fixed limits; broken data means "no date".
 * Printer driver settings (DEVMODE) are size-checked before a driver sees them.
 * Settings are saved atomically (temp file + rename).
 * Exported sheets obey the same pixel limits as photos.

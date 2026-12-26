@@ -9,7 +9,10 @@
 - [Fitting photos](#fitting-photos)
 - [Several photos per sheet](#several-photos-per-sheet)
 - [Paper type and print quality](#paper-type-and-print-quality)
+- [Improving pictures](#improving-pictures)
+- [Date or text on the photo](#date-or-text-on-the-photo)
 - [Own settings for single photos](#own-settings-for-single-photos)
+- [Undo](#undo)
 - [Saving as JPEG files](#saving-as-jpeg-files)
 - [Keyboard and mouse](#keyboard-and-mouse)
 - [Updates](#updates)
@@ -77,6 +80,12 @@ Printers are asked through CUPS, the printing system of macOS. **Cmd** takes the
 The paper is looked up by its size in your printer's own list. If the printer doesn't know the
 size, the paper stays as it is and you get a note.
 
+**Own presets:** set everything the way you need it and choose **"Own presets: save and manage …"** at
+the bottom of the preset list. Once saved, your preset appears below the built-in ones. It holds all
+settings except the printer and the target folder. The same window lets you rename and delete presets,
+or replace one by saving under its name. On another printer the paper is looked up by its size; choose
+paper type and paper source again there.
+
 **Borderless** is set up the way your printer wants it: Epson printers have their own paper
 source for it (e.g. "Rear Paper Feed – Borderless"), Canon and HP their own borderless paper
 sizes. The photo then reaches 1 mm past the edge so even slightly skewed paper gets no white line.
@@ -117,11 +126,42 @@ Choose 1, 2, 4, 6, 9 or 12 under "Photos per sheet" – or any number of columns
 frames and cut marks under **All settings → Several photos per sheet**. With "Start each photo on
 a new sheet", copies of the same photo end up together on one sheet.
 
+## Improving pictures
+
+Open **"Improve picture, date and text"** on the right:
+
+- **Automatic** measures each photo and uses its full range from dark to bright. Good for flat or dark
+  photos.
+- **Brightness**, **contrast** and **saturation** have sliders, which also work on top of "Automatic".
+  Saturation all the way to the left gives a black and white picture.
+
+The preview shows the result at once. Only prints and saved picture files are changed, your photos stay
+as they are. For single photos: select them → **"Own settings" → "Picture and text"**.
+
+## Date or text on the photo
+
+In the same place you choose what is printed into a corner of the photo:
+
+- **Date:** the day the photo was taken, as stored by the camera. Photos without one (e.g. from
+  messengers) get no date; the program shows how many there are.
+- **File name:** without its ending.
+- **Text:** your own text, up to 120 characters.
+
+Corner, colour and size can be chosen. A soft shadow keeps the text readable on bright and dark photos,
+and a long text is printed smaller so that it fits. At first everything is switched off.
+
 ## Own settings for single photos
 
 Select photos (click, Ctrl+click, Shift+click) and choose **"Own settings"** – or simply
 double-click a photo. These photos get their own paper, copies, rotation, fitting and so on, and
 are marked "own settings". "Reset" removes them again.
+
+## Undo
+
+`Ctrl` + `Z` (Mac: `Cmd` + `Z`) or the arrow at the top takes back the last step: settings, removed
+photos, moved crops, deleted presets. `Ctrl` + `Y` (Mac: `Cmd` + `Shift` + `Z`) brings it back. A print
+can't be undone: photos that were removed from the list after printing don't return. The steps are
+forgotten when the program is closed.
 
 ## Saving as JPEG files
 
@@ -135,6 +175,8 @@ under **All settings → Margins and output**.
 |---|---|
 | `F1` | Help |
 | `Ctrl` + `A` | Select all photos |
+| `Ctrl` + `Z` | Undo |
+| `Ctrl` + `Y` (Mac: `Cmd` + `Shift` + `Z`) | Redo |
 | `Del` | Remove the selected photos from the list |
 | `Esc` | Clear the selection |
 | `Ctrl`/`Shift` + click | Select several photos |

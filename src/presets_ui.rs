@@ -27,7 +27,7 @@ impl FotoApp {
         let c = p();
         let mut todo = None;
         let mut close = false;
-        let window = egui::Modal::new(egui::Id::new("own_presets")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("own_presets")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.label(RichText::new(t("Eigene Vorlagen", "Own presets")).font(bold(18.0)));
             ui.add_space(4.0);

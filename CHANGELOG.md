@@ -3,6 +3,23 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [SemVer](https://semver.org).
 
+## [1.2.0] (in preparation)
+
+### English
+- New: improve pictures, automatically or with sliders for brightness, contrast and saturation, for all
+  photos or single ones. The photo files stay untouched.
+- New: date taken, file name or your own text in a corner of the photo.
+- New: own presets. Save all settings under a name, rename, replace, delete.
+- New: undo and redo for settings, removed photos and moved crops (Ctrl+Z, Ctrl+Y).
+
+### Deutsch
+- Neu: Bild verbessern, automatisch oder mit Reglern für Helligkeit, Kontrast und Sättigung, für alle
+  Fotos oder einzelne. Die Fotodateien bleiben unverändert.
+- Neu: Aufnahmedatum, Dateiname oder eigener Text in einer Ecke des Fotos.
+- Neu: eigene Vorlagen. Alle Einstellungen unter einem Namen speichern, umbenennen, ersetzen, löschen.
+- Neu: Rückgängig und Wiederholen für Einstellungen, entfernte Fotos und verschobene Ausschnitte
+  (Strg+Z, Strg+Y).
+
 ## [1.1.0] (2026-12-25)
 
 ### English

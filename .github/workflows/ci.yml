@@ -41,15 +41,26 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
           $bad = $false
-          foreach ($tab in 'main', 'picture', 'help') {
+          # Two sample photos, one of each orientation, so the preview shows corrections and text.
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force samples | Out-Null
+          foreach ($s in @('Strand', 900, 600), @('Turm', 600, 900)) {
+            $img = New-Object System.Drawing.Bitmap $s[1], $s[2]
+            $area = New-Object System.Drawing.Rectangle 0, 0, $s[1], $s[2]
+            $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush $area, ([System.Drawing.Color]::SteelBlue), ([System.Drawing.Color]::Tan), 90
+            [System.Drawing.Graphics]::FromImage($img).FillRectangle($fill, $area)
+            $img.Save("$PWD/samples/$($s[0]).png")
+          }
+          foreach ($tab in 'main', 'photos', 'picture', 'help') {
             $a = @('--screenshot', "shots/$tab.png", '--lang', 'de')
-            if ($tab -ne 'main') { $a += '--settings', $tab }
+            if ($tab -in 'photos', 'picture') { $a += '--demo-text', '--grid', '1x2', 'samples' }
+            if ($tab -in 'picture', 'help') { $a += '--settings', $tab }
             $p = Start-Process target/release/MrPhotoPrint.exe -ArgumentList $a -PassThru
             $ended = $p.WaitForExit(60000)
             if (-not $ended) {
               $p.Refresh()
               "$tab did not finish. Computing time: $($p.CPU) s, window: '$($p.MainWindowTitle)', responding: $($p.Responding)"
-              Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              Add-Type -AssemblyName System.Windows.Forms
               $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
               $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
               [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)

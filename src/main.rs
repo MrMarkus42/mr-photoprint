@@ -69,6 +69,8 @@ fn main() -> eframe::Result<()> {
                 }
             }
             return Ok(());
+        } else if a == "--demo-text" {
+            app::DEMO_TEXT.store(true, std::sync::atomic::Ordering::Relaxed);
         } else if a == "--theme" {
             app::DEMO_LIGHT.store(args.next().as_deref() == Some("light"), std::sync::atomic::Ordering::Relaxed);
         } else if a == "--grid" {

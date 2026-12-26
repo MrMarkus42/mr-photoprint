@@ -200,6 +200,8 @@ struct Stored {
 /// Screenshot mode only: light theme, and a grid of photos per sheet (columns * 10 + rows).
 pub static DEMO_LIGHT: AtomicBool = AtomicBool::new(false);
 pub static DEMO_GRID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Screenshot mode only: file names on the photos and more colour.
+pub static DEMO_TEXT: AtomicBool = AtomicBool::new(false);
 /// Screenshot mode only: open the settings at this tab (1 = general … 7 = about, 8 = picture), shown inside the main window.
 pub static DEMO_TAB: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -247,6 +249,10 @@ impl FotoApp {
                 job.cols = g / 10;
                 job.rows = g % 10;
                 job.photo.scale = ScaleMode::Fill;
+            }
+            if DEMO_TEXT.load(Ordering::Relaxed) {
+                job.photo.caption.kind = CaptionKind::Name;
+                job.photo.look.saturation = 60;
             }
         }
         #[allow(unused_mut)]
@@ -707,7 +713,9 @@ impl FotoApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
-        if self.frames >= 120 && !shot.requested {
+        // A computer without a graphics card draws slowly: there the picture is taken by time.
+        let ready = self.frames >= 120 || (self.frames >= 12 && ctx.input(|i| i.time) > 15.0);
+        if ready && !shot.requested {
             shot.requested = true;
             let path = shot.path.clone();
             let done = shot.done.clone();

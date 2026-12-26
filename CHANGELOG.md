@@ -3,7 +3,7 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [SemVer](https://semver.org).
 
-## [1.2.0] (in preparation)
+## [1.2.0] (2026-12-26)
 
 ### English
 - New: improve pictures, automatically or with sliders for brightness, contrast and saturation, for all

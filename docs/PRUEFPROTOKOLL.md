@@ -1,18 +1,18 @@
 # Prüfprotokoll
 
-## 1.2.0 (in Vorbereitung)
+## 1.2.0 (26.12.2026)
 
-Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51928626685 (26.12.2026). Danach
-wurde nur noch der Platz für den Rollbalken im Druck-Setup geändert.
+Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51932883412. Der Release-Ablauf
+wiederholt alle Prüfungen für das Tag, außer dem Test von Hand.
 
 | Prüfung | Womit | Ergebnis |
 |---|---|---|
 | Tests, auch mit kaputten und manipulierten Dateien | `cargo test` (GitHub, Windows und macOS auf Apple-Chip) | bestanden (118 und 125 Tests) |
 | Programmstart auf Windows und Mac | Bildschirmfotos, auch mit Beispielfotos, Aufdruck und Farbkorrektur | in Ordnung |
 | Randloser Druck auf dem Mac | simulierter Drucker (`tools/test-fake-printer.sh`) | Seite angekommen |
-| Test von Hand | Windows und Mac | offen |
+| Test von Hand | Testversion (Stand vor der letzten kleinen Änderung am Rollbalken) | bestanden |
 | Codeanalyse | CodeQL (Rust, Actions), clippy | keine Funde |
-| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec) | keine offenen Meldungen |
+| Schwachstellen, Lizenzen, Quellen | cargo-deny (RustSec), GitHub-Meldungen | keine offenen Meldungen |
 | Alter neuer Bibliotheken (mindestens 14 Tage) | `tools/check-crate-age.sh` | eingehalten, keine neue Bibliothek |
 | Geheimnisse in der ganzen Historie | gitleaks | keine gefunden |
 
@@ -21,6 +21,13 @@ Text für den Aufdruck. Alle drei werden begrenzt und mit kaputten Werten getest
 
 Bei der Durchsicht der Bildschirmfotos behoben: Sehr kleiner Text ging in der Vorschau in seinem
 Schatten unter, und in niedrigen Fenstern war nicht zu sehen, dass es weiter unten mehr Optionen gibt.
+
+Offene Punkte:
+- Kleine Updates der Bibliotheken (unter anderem zune-jpeg und zlib-rs) sind verfügbar und
+  zurückgestellt, damit der getestete Stand veröffentlicht wird. Zu keiner verwendeten Version liegt
+  eine Schwachstellenmeldung vor. Sie sind für die nächste Version vorgesehen.
+- Das automatische Update auf dem Mac läuft mit dieser Version zum ersten Mal in der Praxis.
+- Die offenen Punkte von 1.0.2 und 1.1.0 gelten sonst weiter.
 
 ## 1.1.0 (25.12.2026)
 

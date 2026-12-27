@@ -1,6 +1,6 @@
 # Prüfprotokoll
 
-## 1.2.0 (26.12.2026)
+## 1.2.0 (27.12.2026)
 
 Prüflauf: https://github.com/MrMarkus42/mr-photoprint/actions/runs/51932883412. Der Release-Ablauf
 wiederholt alle Prüfungen für das Tag, außer dem Test von Hand.
